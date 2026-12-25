@@ -1,34 +1,22 @@
-// widget.tsx – "Acquisti": widget grande con due pagine, Container e Scorte.
-// In alto due tasti grandi con i numeri: toccandoli cambia la pagina sotto.
-// Container: schede Oggi / In viaggio / Spostati; toccando una riga si apre la scheda del container (↑ ↓, ‹ Lista).
-// Scorte: calendario a 7 / 14 / 30 giorni con cosa ordinare e cosa arriva.
+// widget.tsx – "Acquisti" 2.0: mini Dashboard con quattro pagine, tasti in basso.
+// Home: numeri, cose da fare, container, cosa finisce prima. Ordini: Radar a 7 / 14 / 30 giorni e scheda dell'articolo.
+// Container: schede Oggi / In viaggio / Spostati e scheda del container (come nella 1.3). Arrivi: in ritardo / 14 giorni / più avanti.
 // Niente Link nel widget: con un solo Link il widgetURL verrebbe ignorato ovunque.
-import { VStack, HStack, Text, Spacer, Button, RoundedRectangle, Circle, Widget, modifiers } from 'scripting'
-import { CambiaPagina, CambiaScheda, ApriContainer, CambiaGiorni } from './app_intents'
+import { VStack, HStack, Text, Image, Spacer, Button, RoundedRectangle, Circle, Widget, modifiers } from 'scripting'
+import { CambiaPagina, CambiaScheda, ApriContainer, CambiaGiorni, ApriArticolo, Scorri, CambiaArrivi } from './app_intents'
 import {
-  carica, leggiPagina, leggiScheda, leggiAperto, leggiGiorni, urlDati, APRI_PANNELLO, gg, giornoMese, ggmm, quandoAgg, orePassate, qtaTesto, eContainer,
-  type Dati, type DatiContainer, type DatiScorte, type Arrivo, type Pagina, type Scheda,
+  carica, leggiPagina, leggiScheda, leggiAperto, leggiGiorni, leggiArticolo, leggiDa, leggiSchedaArrivi, PAGINE, urlDati, APRI_PANNELLO, gg, giornoMese, ggmm, quandoAgg, orePassate, qtaTesto, eContainer,
+  type Dati, type DatiContainer, type DatiScorte, type Arrivo, type Pagina, type Scheda, type Dash, type Articolo, type Consegna,
 } from './comune'
 
-// Colori chiari / scuri (cambiano da soli con il tema dell'iPhone)
+// Colori della Dashboard (blu notte), uguali con il tema chiaro e scuro
 const C: any = {
-  sfondo: { light: '#F4F6F9', dark: '#161B22' },
-  tasto: { light: '#E6EAF0', dark: '#222A35' },
-  tastoSel: { light: '#FFFFFF', dark: '#334155' },
-  riquadro: { light: '#E9EEF4', dark: '#1D2633' },
-  testo: { light: '#0F1D2E', dark: '#F2F5F9' },
-  tenue: { light: '#5F6B7B', dark: '#9AA8BA' },
-  linea: { light: '#DCE2EA', dark: '#2A3442' },
-  blu: { light: '#1F63C6', dark: '#3B7BE0' },
-  bluTesto: { light: '#1F63C6', dark: '#6FA8FF' },
-  rosso: { light: '#D93A2E', dark: '#E5483A' },
-  rossoTesto: { light: '#C62F24', dark: '#FF8A7A' },
-  ambra: { light: '#B06D00', dark: '#FFB547' },
-  verde: { light: '#16784C', dark: '#30D158' },
-  grigioCard: { light: '#5B6675', dark: '#3A4656' },
-  chip: { light: '#3A78D4', dark: '#5A90E6' },
-  etaFondo: { light: '#FFF1D6', dark: '#4A3610' },
-  etaTesto: { light: '#A85F00', dark: '#FFC46B' },
+  sfondo: '#0A1530', tasto: '#142650', tastoSel: '#2E5AA8', riquadro: '#12234A',
+  testo: '#FFFFFF', tenue: '#A9BAD8', linea: '#223A6B',
+  blu: '#2E6FE0', bluTesto: '#8FC4FF', azzurro: '#8FD8FF',
+  rosso: '#C23B34', rossoTesto: '#FF9C92', ambra: '#FFC357', verde: '#4ADE9A', grigioCard: '#1B3363',
+  chip: '#3F7FE6', etaFondo: '#4A3610', etaTesto: '#FFC46B',
+  koFondo: '#FF9C92', koTesto: '#3A0B07', waFondo: '#4A3A12', okFondo: '#1C3566',
 }
 
 // Fondo arrotondato: con modifiers() l'ordine è sicuro (prima il margine, poi la misura, poi il fondo)
@@ -41,40 +29,11 @@ function fondo(colore: any, raggio: number, margine: any, misura?: any) {
 // Formato a pagina intera (iOS 27, "extra large"): stesso disegno del grande, ma con più righe
 const XL = () => /ExtraLarge/i.test(String(Widget.family || ''))
 
-// ---------- tasti in alto ----------
 function Numero({ n, etichetta, colore }: { n: string, etichetta: string, colore: any }) {
   return <VStack alignment="leading" spacing={1}>
-    <Text font={26} fontWeight="heavy" foregroundStyle={colore} monospacedDigit lineLimit={1}>{n}</Text>
-    <Text font={10.5} fontWeight="medium" foregroundStyle={C.tenue} lineLimit={1} minScaleFactor={0.8}>{etichetta}</Text>
+    <Text font={26} fontWeight="bold" foregroundStyle={colore} monospacedDigit lineLimit={1}>{n}</Text>
+    <Text font={11} fontWeight="medium" foregroundStyle={C.tenue} lineLimit={1} minScaleFactor={0.8}>{etichetta}</Text>
   </VStack>
-}
-function Tasto({ pagina, sel, titolo, pallino, children }: { pagina: Pagina, sel: boolean, titolo: string, pallino: boolean, children: any }) {
-  return <Button buttonStyle="plain" intent={CambiaPagina({ pagina })}>
-    <VStack alignment="leading" spacing={3}
-      modifiers={fondo(sel ? C.tastoSel : C.tasto, 14, { top: 8, bottom: 9, leading: 11, trailing: 8 }, { maxWidth: 'infinity', minHeight: 52, alignment: 'leading' })}>
-      <HStack spacing={5}>
-        <Text font={11} fontWeight="bold" foregroundStyle={sel ? C.testo : C.tenue}>{titolo}</Text>
-        {pallino ? <Circle fill={C.rosso} frame={{ width: 7, height: 7 }} /> : null}
-      </HStack>
-      <HStack spacing={14} alignment="top">{children}</HStack>
-    </VStack>
-  </Button>
-}
-function Tasti({ d, pagina }: { d: Dati, pagina: Pagina }) {
-  const c = d.container, s = d.scorte
-  const inPorto = (c?.arrivi || []).filter(a => gg(a.eta) <= 0)
-  const passati = inPorto.some(a => gg(a.eta) < 0)
-  const daOrdinare = s?.daOrdinare ?? 0
-  return <HStack spacing={6}>
-    <Tasto pagina="c" sel={pagina === 'c'} titolo="CONTAINER" pallino={false}>
-      <Numero n={c ? String(c.inViaggio ?? (c.arrivi || []).length) : '–'} etichetta="in viaggio" colore={C.testo} />
-      <Numero n={c ? String(inPorto.length) : '–'} etichetta={passati ? 'da ritirare' : 'arrivano oggi'} colore={inPorto.length ? C.bluTesto : C.tenue} />
-    </Tasto>
-    <Tasto pagina="s" sel={pagina === 's'} titolo="SCORTE" pallino={pagina === 'c' && daOrdinare > 0}>
-      <Numero n={s ? String(daOrdinare) : '–'} etichetta="da ordinare" colore={daOrdinare ? C.rosso : C.tenue} />
-      <Numero n={s ? String(s.aBreve ?? 0) : '–'} etichetta="a breve" colore={(s?.aBreve ?? 0) ? C.ambra : C.tenue} />
-    </Tasto>
-  </HStack>
 }
 
 function Titoletto({ testo, destra, destraRossa = false }: { testo: string, destra?: string, destraRossa?: boolean }) {
@@ -252,6 +211,7 @@ function Riepilogo({ c }: { c: DatiContainer }) {
   const porti = new Map<string, number>()
   for (const a of futuri) porti.set(a.porto || '?', (porti.get(a.porto || '?') || 0) + 1)
   const prossimo = ordina(futuri)[0]
+  if (!futuri.length) return null
   return <HStack spacing={12} modifiers={fondo(C.riquadro, 11, { top: 7, bottom: 7, leading: 11, trailing: 11 }, { maxWidth: 'infinity' })}>
     {[...porti.entries()].sort((a, b) => b[1] - a[1]).map(([p, n]) => <HStack spacing={4}>
       <Text font={15} fontWeight="heavy" foregroundStyle={C.testo} monospacedDigit>{String(n)}</Text>
@@ -445,31 +405,261 @@ function Vuoto({ testo }: { testo: string }) {
   </VStack>
 }
 
-// ---------- formati piccolo e medio (versione ridotta) ----------
-function Piccolo({ d }: { d: Dati }) {
-  const s = d.scorte, c = d.container
-  const inPorto = (c?.arrivi || []).filter(a => gg(a.eta) <= 0).length
-  return <VStack alignment="leading" spacing={6} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    <Text font={11} fontWeight="bold" foregroundStyle={C.tenue}>ACQUISTI</Text>
-    <Numero n={String(c?.inViaggio ?? '–')} etichetta="container in viaggio" colore={C.testo} />
-    <HStack spacing={14}>
-      <Numero n={String(inPorto)} etichetta="oggi" colore={inPorto ? C.bluTesto : C.tenue} />
-      <Numero n={String(s?.daOrdinare ?? '–')} etichetta="da ordinare" colore={(s?.daOrdinare ?? 0) ? C.rosso : C.tenue} />
+// ---------- articoli del Radar (Home e Ordini) ----------
+const mille = (n?: number | null) => n == null ? '' : String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+const finisce = (a: Articolo) => [a.r, a.b].filter(Boolean).sort()[0] as string | undefined
+const nArr = (d: Dati) => (d.scorte?.dash?.arrivi || [])
+function pillola(a: Articolo) {
+  const n = gg(a.e)
+  const testo = a.k === 's' ? 'Sollecita' : a.k === 'a' ? 'Anticipa' : n <= 0 ? 'Subito' : `entro ${ggmm(a.e)}`
+  return n <= 3 ? { testo, fondo: C.koFondo, col: C.koTesto } : n <= 14 ? { testo, fondo: C.waFondo, col: C.ambra } : { testo, fondo: C.okFondo, col: C.tenue }
+}
+function RigaArticolo({ a, ultima, alto = 42 }: { a: Articolo, ultima: boolean, alto?: number }) {
+  const p = pillola(a), f = finisce(a)
+  return <Button buttonStyle="plain" intent={ApriArticolo({ codice: a.c })}>
+    <VStack spacing={0}>
+      <HStack spacing={8} frame={{ maxWidth: 'infinity', minHeight: alto - 1, maxHeight: alto - 1 }}>
+        <VStack alignment="leading" spacing={1} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+          <Text font={13.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{a.n}</Text>
+          <Text font={11.5} foregroundStyle={C.tenue} lineLimit={1}>{[f ? `finisce il ${ggmm(f)}` : '', a.g != null ? `${mille(a.g)} ${a.u || ''} in casa` : ''].filter(Boolean).join(' · ')}</Text>
+        </VStack>
+        <Text font={11.5} fontWeight="bold" foregroundStyle={p.col} lineLimit={1} modifiers={fondo(p.fondo, 11, { top: 4, bottom: 4, leading: 9, trailing: 9 })}>{p.testo}</Text>
+      </HStack>
+      {ultima ? null : <Linea />}
+    </VStack>
+  </Button>
+}
+// in fondo alle liste lunghe: ‹ 1–8 di 20 ›
+function Pagine({ da, per, tot }: { da: number, per: number, tot: number }) {
+  if (tot <= per) return null
+  return <HStack spacing={6}>
+    {da > 0 ? <TastoPiccolo testo="‹" intent={Scorri({ da: String(Math.max(0, da - per)) })} /> : <Text font={13} foregroundStyle={C.tenue} frame={{ width: 32 }}> </Text>}
+    <Spacer />
+    <Text font={12} foregroundStyle={C.tenue} monospacedDigit>{`${da + 1}–${Math.min(tot, da + per)} di ${tot}`}</Text>
+    <Spacer />
+    {da + per < tot ? <TastoPiccolo testo="›" intent={Scorri({ da: String(da + per) })} /> : <Text font={13} foregroundStyle={C.tenue} frame={{ width: 32 }}> </Text>}
+  </HStack>
+}
+
+// ---------- Home ----------
+const GIORNI = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato']
+const MESI_L = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre']
+function Casella({ pagina, n, etichetta, colore }: { pagina: Pagina, n: string, etichetta: string, colore: any }) {
+  return <Button buttonStyle="plain" intent={CambiaPagina({ pagina })}>
+    <VStack alignment="leading" spacing={0} modifiers={fondo(C.riquadro, 14, { top: 7, bottom: 8, leading: 11, trailing: 6 }, { maxWidth: 'infinity', alignment: 'leading' })}>
+      <Numero n={n} etichetta={etichetta} colore={colore} />
+    </VStack>
+  </Button>
+}
+const inPorto = (c?: DatiContainer | null) => (c?.arrivi || []).filter(a => gg(a.eta) <= 0)
+function numeri(d: Dati) {
+  const art = d.scorte?.dash?.articoli
+  const ord = art ? art.filter(a => gg(a.e) <= 3).length : d.scorte?.daOrdinare
+  const arr = nArr(d).filter(a => gg(a.d) >= 0 && gg(a.d) <= 14).length
+  return { ord, cont: inPorto(d.container).length, arr }
+}
+function Caselle({ d }: { d: Dati }) {
+  const { ord, cont, arr } = numeri(d)
+  return <HStack spacing={7}>
+    <Casella pagina="o" n={ord == null ? '–' : String(ord)} etichetta="da decidere" colore={ord ? C.rossoTesto : C.testo} />
+    <Casella pagina="c" n={d.container ? String(cont) : '–'} etichetta="cont. in porto" colore={cont ? C.bluTesto : C.testo} />
+    <Casella pagina="a" n={d.scorte?.dash ? String(arr) : '–'} etichetta="arrivi in 14 gg" colore={C.testo} />
+  </HStack>
+}
+function StrisciaContainer({ c }: { c: DatiContainer | null }) {
+  if (!c) return null
+  const m = messaggio(c)
+  return <Button buttonStyle="plain" intent={CambiaPagina({ pagina: 'c' })}>
+    <HStack spacing={10} modifiers={fondo(m.stato === 'urgente' ? C.rosso : m.stato === 'todo' ? C.tastoSel : C.riquadro, 14, { top: 7, bottom: 7, leading: 12, trailing: 12 }, { maxWidth: 'infinity' })}>
+      <Image systemName="shippingbox" font={16} foregroundStyle="white" />
+      <VStack alignment="leading" spacing={1} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+        <Text font={13.5} fontWeight="semibold" foregroundStyle="white" lineLimit={1} minScaleFactor={0.8}>{m.titolo}</Text>
+        {m.azione ? <Text font={11.5} foregroundStyle="white" opacity={0.85} lineLimit={1} minScaleFactor={0.8}>{m.azione}</Text> : null}
+      </VStack>
+      <Image systemName="chevron.right" font={11} foregroundStyle="white" />
     </HStack>
+  </Button>
+}
+function datiDel(d: Dati) {
+  const g = d.scorte?.dash?.dati || d.scorte?.controllo
+  return g ? { t: `dati del ${ggmm(g)}`, vecchi: -gg(g) > 5 } : { t: '', vecchi: false }
+}
+function Home({ d }: { d: Dati }) {
+  const xl = XL(), dash = d.scorte?.dash, o = new Date(), dd = datiDel(d)
+  const fare = (dash?.fare || []).slice(0, 3), art = (dash?.articoli || []).slice(0, xl ? 4 : 3)
+  return <VStack alignment="leading" spacing={9} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
+    <HStack spacing={6}>
+      <Text font={18} fontWeight="bold" foregroundStyle={C.testo} lineLimit={1} minScaleFactor={0.8}>{`${GIORNI[o.getDay()]} ${o.getDate()} ${MESI_L[o.getMonth()]}`}</Text>
+      <Spacer />
+      <Text font={11.5} foregroundStyle={dd.vecchi ? C.rossoTesto : C.tenue} lineLimit={1}>{dd.t}</Text>
+    </HStack>
+    <Caselle d={d} />
+    {xl ? <StrisciaContainer c={d.container} /> : null}
+    {xl && fare.length ? <VStack alignment="leading" spacing={7} modifiers={fondo(C.riquadro, 14, { top: 10, bottom: 11, leading: 12, trailing: 10 }, { maxWidth: 'infinity', alignment: 'leading' })}>
+      <Text font={12} fontWeight="semibold" foregroundStyle={C.azzurro}>Da fare prima di tutto</Text>
+      {fare.map((x, i) => <HStack spacing={9}>
+        <Text font={11.5} fontWeight="bold" foregroundStyle={C.sfondo} modifiers={fondo('#FFFFFF', 10, 0, { width: 20, height: 20 })}>{String(i + 1)}</Text>
+        <VStack alignment="leading" spacing={0} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+          <Text font={13} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1} minScaleFactor={0.85}>{x.t}</Text>
+          {x.s ? <Text font={11} foregroundStyle={C.tenue} lineLimit={1}>{x.s}</Text> : null}
+        </VStack>
+      </HStack>)}
+    </VStack> : null}
+    <VStack alignment="leading" spacing={0}>
+      <Text font={12} fontWeight="semibold" foregroundStyle={C.azzurro}>Cosa finisce prima</Text>
+      {art.length ? art.map((a, i) => <RigaArticolo a={a} ultima={i === art.length - 1} alto={xl ? 39 : 37} />)
+        : <Text font={13} foregroundStyle={C.tenue} padding={{ top: 6 }}>{dash ? 'Niente a rischio nei prossimi 45 giorni' : 'Radar in arrivo con il prossimo aggiornamento dei dati'}</Text>}
+    </VStack>
     <Spacer />
   </VStack>
 }
-function Medio({ d, pagina }: { d: Dati, pagina: Pagina }) {
-  const c = d.container, s = d.scorte
-  let riga: any = null
-  if (pagina === 'c' && c) { const m = messaggio(c); riga = <Text font={13} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={2}>{[m.titolo, m.azione].filter(Boolean).join(' · ')}</Text> }
-  if (pagina === 's' && s) {
-    const r = (s.voci || []).filter(v => v.stato === 'rosso')
-    riga = <Text font={13} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={2}>{r.length ? 'Da ordinare: ' + r.slice(0, 3).map(v => v.nome).join(', ') : 'Niente da ordinare subito'}</Text>
-  }
-  return <VStack alignment="leading" spacing={10} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    <Tasti d={d} pagina={pagina} />
-    {riga}
+
+// ---------- Ordini ----------
+function Barretta({ etichetta, data, colore }: { etichetta: string, data?: string | null, colore: any }) {
+  const n = data ? Math.max(0, Math.min(84, gg(data))) : 0
+  return <VStack alignment="leading" spacing={5}>
+    <HStack spacing={6}>
+      <Text font={12.5} foregroundStyle={C.tenue}>{etichetta}</Text>
+      <Spacer />
+      <Text font={13.5} fontWeight="bold" foregroundStyle={data ? C.testo : C.tenue} monospacedDigit>{data ? `${giornoMese(data)} · ${gg(data) > 0 ? `tra ${gg(data)} gg` : 'finito'}` : 'non affidabile'}</Text>
+    </HStack>
+    <HStack spacing={0} modifiers={fondo(C.linea, 3, 0, { maxWidth: 'infinity', minHeight: 6, maxHeight: 6, alignment: 'leading' })}>
+      <RoundedRectangle cornerRadius={3} fill={colore} frame={{ width: Math.max(4, Math.round(n / 84 * 284)), height: 6 }} />
+      <Spacer />
+    </HStack>
+  </VStack>
+}
+function SchedaArticolo({ a, l, arrivi }: { a: Articolo, l: Articolo[], arrivi: Consegna[] }) {
+  const i = l.findIndex(x => x.c === a.c), prima = i > 0 ? l[i - 1].c : '', dopo = i >= 0 && i < l.length - 1 ? l[i + 1].c : ''
+  const n = gg(a.e), rosso = n <= 3
+  const cosa = a.k === 's' ? 'Sollecita la consegna' : a.k === 'a' ? "Anticipa l'arrivo" : n < 0 ? 'Ordina subito' : n === 0 ? 'Ordina oggi' : `Ordina entro il ${giornoMese(a.e)}`
+  const perche = a.k === 's' ? (n > 0 ? `serve entro il ${giornoMese(a.e)}` : 'è già tardi') : a.k === 'a' && a.x ? `arriva il ${giornoMese(a.x)}, dopo la fine` : n < 0 ? `andava ordinato il ${giornoMese(a.e)}` : n > 0 ? `mancano ${n} giorni` : ''
+  const suoi = arrivi.filter(x => x.n === a.n).slice(0, 3)
+  return <VStack alignment="leading" spacing={XL() ? 10 : 8} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
+    <HStack spacing={6}>
+      <TastoPiccolo testo="‹ Lista" intent={ApriArticolo({ codice: '' })} largo />
+      <Spacer />
+      <Text font={12} fontWeight="semibold" foregroundStyle={C.tenue}>{i >= 0 ? `${i + 1} di ${l.length}` : ''}</Text>
+      <Spacer />
+      {prima ? <TastoPiccolo testo="↑" intent={ApriArticolo({ codice: prima })} /> : <Text font={13} foregroundStyle={C.tenue} frame={{ width: 32 }}> </Text>}
+      {dopo ? <TastoPiccolo testo="↓" intent={ApriArticolo({ codice: dopo })} /> : <Text font={13} foregroundStyle={C.tenue} frame={{ width: 32 }}> </Text>}
+    </HStack>
+    <VStack alignment="leading" spacing={3}>
+      <Text font={19} fontWeight="bold" foregroundStyle={C.testo} lineLimit={XL() ? 2 : 1} minScaleFactor={0.7}>{a.n}</Text>
+      <Text font={13} foregroundStyle={C.tenue} lineLimit={1}>{[a.f, XL() ? (a.t === 'i' ? 'imballo' : 'materia prima') : a.g != null ? `${mille(a.g)} ${a.u || ''} in casa` : '', XL() ? a.c : ''].filter(Boolean).join(' · ')}</Text>
+    </VStack>
+    <VStack alignment="leading" spacing={1} modifiers={fondo(rosso ? C.rosso : C.tastoSel, 14, { top: 10, bottom: 11, leading: 13, trailing: 12 }, { maxWidth: 'infinity', alignment: 'leading' })}>
+      <Text font={17} fontWeight="bold" foregroundStyle="white" lineLimit={1}>{cosa}</Text>
+      {perche ? <Text font={12.5} foregroundStyle="white" opacity={0.9} lineLimit={1}>{perche}</Text> : null}
+    </VStack>
+    <VStack alignment="leading" spacing={XL() ? 14 : 7} modifiers={fondo(C.riquadro, 14, { top: 11, bottom: 13, leading: 13, trailing: 13 }, { maxWidth: 'infinity', alignment: 'leading' })}>
+      {XL() ? <Valore etichetta="in casa" valore={a.g != null ? `${mille(a.g)} ${a.u || ''}` : '–'} /> : null}
+      <Barretta etichetta="Finisce al ritmo di adesso" data={a.r} colore={C.azzurro} />
+      <Barretta etichetta="Finisce a budget" data={a.b} colore="#FFFFFF" />
+    </VStack>
+    {XL() ? <VStack alignment="leading" spacing={4}>
+      <Text font={12} fontWeight="semibold" foregroundStyle={C.azzurro}>Già ordinato</Text>
+      {suoi.length ? suoi.map(x => <Text font={13} foregroundStyle={gg(x.d) < 0 ? C.rossoTesto : C.testo} lineLimit={1}>{`${mille(x.q)} ${x.u || ''} · ${gg(x.d) < 0 ? 'attesi il' : 'arrivano il'} ${giornoMese(x.d)}`}</Text>)
+        : <Text font={13} foregroundStyle={C.tenue}>Nessuna consegna in arrivo</Text>}
+    </VStack> : null}
+    <Spacer />
+  </VStack>
+}
+function PaginaOrdini({ d }: { d: Dati }) {
+  const dash = d.scorte?.dash
+  if (!dash) return <PaginaScorte s={d.scorte} /> // dati nel formato vecchio
+  const tutti = dash.articoli || [], giorni = leggiGiorni(), l = tutti.filter(a => gg(a.e) <= giorni)
+  const cod = leggiArticolo(), a = cod ? tutti.find(x => x.c === cod) : undefined
+  if (a) return <SchedaArticolo a={a} l={l.includes(a) ? l : tutti} arrivi={nArr(d)} />
+  const per = XL() ? 8 : 4, da = leggiDa() < l.length ? leggiDa() : 0, righe = l.slice(da, da + per), dd = datiDel(d)
+  return <VStack alignment="leading" spacing={9} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
+    <Barra voci={[7, 14, 30].map(n => ({ testo: `${n} giorni`, n: String(tutti.filter(x => gg(x.e) <= n).length), sel: giorni === n, intent: CambiaGiorni({ giorni: String(n) }) }))} />
+    <Titoletto testo="Da ordinare o sollecitare" destra={dd.t} destraRossa={dd.vecchi} />
+    <VStack spacing={0}>
+      {righe.length ? righe.map((x, i) => <RigaArticolo a={x} ultima={i === righe.length - 1} alto={XL() ? 44 : 40} />)
+        : <Text font={13.5} foregroundStyle={C.testo}>{`Niente da ordinare nei prossimi ${giorni} giorni`}</Text>}
+    </VStack>
+    <Spacer />
+    <Pagine da={da} per={per} tot={l.length} />
+  </VStack>
+}
+
+// ---------- Arrivi (merce non in container) ----------
+function RigaArrivo({ a, ultima }: { a: Consegna, ultima: boolean }) {
+  const tardi = gg(a.d) < 0, ko = tardi || ['da sollecitare', 'senza conferma', 'in ritardo'].includes(a.s || ''), ok = !tardi && a.s === 'confermato'
+  const alto = XL() ? 44 : 40
+  return <VStack spacing={0}>
+    <HStack spacing={9} frame={{ maxWidth: 'infinity', minHeight: alto - 1, maxHeight: alto - 1 }}>
+      <Text font={13} fontWeight="bold" foregroundStyle={tardi ? C.rossoTesto : C.testo} frame={{ width: 46, alignment: 'leading' }} lineLimit={1}>{giornoMese(a.d)}</Text>
+      <VStack alignment="leading" spacing={1} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+        <Text font={13.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{a.n}</Text>
+        <Text font={11.5} foregroundStyle={C.tenue} lineLimit={1}>{[a.q ? `${mille(a.q)} ${a.u || ''}`.trim() : '', a.f].filter(Boolean).join(' · ')}</Text>
+      </VStack>
+      <Text font={11.5} fontWeight="semibold" foregroundStyle={ko ? C.rossoTesto : ok ? C.verde : C.ambra} lineLimit={1}>{tardi ? `da ${-gg(a.d)} gg` : a.s || 'previsto'}</Text>
+    </HStack>
+    {ultima ? null : <Linea />}
+  </VStack>
+}
+function PaginaArrivi({ d }: { d: Dati }) {
+  if (!d.scorte?.dash) return <Vuoto testo="Arrivi disponibili dal prossimo aggiornamento dei dati" />
+  const t = nArr(d), sc = leggiSchedaArrivi(), dd = datiDel(d)
+  const L = { ritardo: t.filter(a => gg(a.d) < 0), sette: t.filter(a => gg(a.d) >= 0 && gg(a.d) <= 14), dopo: t.filter(a => gg(a.d) > 14) }
+  const l = L[sc], per = XL() ? 8 : 4, da = leggiDa() < l.length ? leggiDa() : 0, righe = l.slice(da, da + per)
+  return <VStack alignment="leading" spacing={9} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
+    <Barra voci={[
+      { testo: 'In ritardo', n: String(L.ritardo.length), colore: L.ritardo.length ? C.rossoTesto : C.tenue, sel: sc === 'ritardo', intent: CambiaArrivi({ scheda: 'ritardo' }) },
+      { testo: '14 giorni', n: String(L.sette.length), sel: sc === 'sette', intent: CambiaArrivi({ scheda: 'sette' }) },
+      { testo: 'Più avanti', n: String(L.dopo.length), sel: sc === 'dopo', intent: CambiaArrivi({ scheda: 'dopo' }) },
+    ]} />
+    <Titoletto testo={sc === 'ritardo' ? 'Data passata, non ancora caricati' : 'Consegne, container esclusi'} destra={dd.t} destraRossa={dd.vecchi} />
+    <VStack spacing={0}>
+      {righe.length ? righe.map((x, i) => <RigaArrivo a={x} ultima={i === righe.length - 1} />)
+        : <Text font={13.5} foregroundStyle={C.testo}>{sc === 'ritardo' ? 'Nessuna consegna in ritardo' : 'Nessuna consegna prevista'}</Text>}
+    </VStack>
+    <Spacer />
+    <Pagine da={da} per={per} tot={l.length} />
+  </VStack>
+}
+
+// ---------- tasti in basso ----------
+function Menu({ d, pagina }: { d: Dati, pagina: Pagina }) {
+  const { ord, cont } = numeri(d)
+  return <HStack spacing={3} modifiers={fondo(C.tasto, 16, 3, { maxWidth: 'infinity' })}>
+    {PAGINE.map(([k, nome, icona]) => {
+      const sel = pagina === k, n = k === 'o' ? ord : k === 'c' ? cont : 0
+      return <Button buttonStyle="plain" intent={CambiaPagina({ pagina: k })}>
+        <VStack spacing={2} modifiers={fondo(sel ? C.tastoSel : C.tasto, 13, 0, { maxWidth: 'infinity', minHeight: 42, maxHeight: 42 })}>
+          <HStack spacing={3}>
+            <Image systemName={icona} font={14} foregroundStyle={sel ? C.testo : C.tenue} />
+            {n ? <Text font={10.5} fontWeight="bold" foregroundStyle={k === 'o' ? C.rossoTesto : C.bluTesto} monospacedDigit>{String(n)}</Text> : null}
+          </HStack>
+          <Text font={11} fontWeight={sel ? 'bold' : 'medium'} foregroundStyle={sel ? C.testo : C.tenue} lineLimit={1} minScaleFactor={0.8}>{nome}</Text>
+        </VStack>
+      </Button>
+    })}
+  </HStack>
+}
+
+// ---------- formati piccolo e medio (versione ridotta) ----------
+function Piccolo({ d }: { d: Dati }) {
+  const { ord, cont } = numeri(d), a = (d.scorte?.dash?.articoli || [])[0], f = a && finisce(a)
+  return <VStack alignment="leading" spacing={7} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
+    <HStack spacing={18}>
+      <Numero n={ord == null ? '–' : String(ord)} etichetta="da decidere" colore={ord ? C.rossoTesto : C.testo} />
+      <Numero n={String(cont)} etichetta="in porto" colore={cont ? C.bluTesto : C.testo} />
+    </HStack>
+    <Spacer />
+    {a ? <VStack alignment="leading" spacing={1}>
+      <Text font={13} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={2}>{a.n}</Text>
+      <Text font={11.5} foregroundStyle={C.tenue} lineLimit={1}>{f ? `finisce il ${ggmm(f)}` : ''}</Text>
+    </VStack> : null}
+  </VStack>
+}
+function Medio({ d }: { d: Dati }) {
+  const a = (d.scorte?.dash?.articoli || [])[0]
+  return <VStack alignment="leading" spacing={8} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
+    <Caselle d={d} />
+    {a ? <RigaArticolo a={a} ultima /> : <StrisciaContainer c={d.container} />}
     <Spacer />
   </VStack>
 }
@@ -482,10 +672,10 @@ async function disegna() {
   let corpo: any
   if (!d) corpo = <Vuoto testo={urlDati() ? 'Dati non disponibili: controlla la connessione' : "Manca l'indirizzo dei dati"} />
   else if (fam === 'systemSmall') corpo = <Piccolo d={d} />
-  else if (fam === 'systemMedium') corpo = <Medio d={d} pagina={pagina} />
+  else if (fam === 'systemMedium') corpo = <Medio d={d} />
   else corpo = <VStack alignment="leading" spacing={10} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    <Tasti d={d} pagina={pagina} />
-    {pagina === 's' ? <PaginaScorte s={d.scorte} /> : <PaginaContainer c={d.container} />}
+    {pagina === 'o' ? <PaginaOrdini d={d} /> : pagina === 'c' ? <PaginaContainer c={d.container} /> : pagina === 'a' ? <PaginaArrivi d={d} /> : <Home d={d} />}
+    <Menu d={d} pagina={pagina} />
   </VStack>
 
   Widget.present(

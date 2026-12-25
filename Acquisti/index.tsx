@@ -1,6 +1,6 @@
 // index.tsx – pannello dello script "Acquisti" (si apre toccando il widget o con ▶)
 import { Navigation, NavigationStack, List, Section, Text, Button, TextField, HStack, Spacer, Script, Widget, useState } from 'scripting'
-import { carica, leggi, scrivi, salvaPagina, leggiPagina, ricaricaWidget, quandoAgg, ggmm, giornoMese, gg, qtaTesto, type Dati } from './comune'
+import { carica, leggi, scrivi, salvaPagina, leggiPagina, PAGINE, ricaricaWidget, quandoAgg, ggmm, giornoMese, gg, qtaTesto, type Dati } from './comune'
 
 function Pannello({ iniziale, msgIniziale }: { iniziale: Dati | null, msgIniziale: string }) {
   const dismiss = Navigation.useDismiss()
@@ -40,7 +40,7 @@ function Pannello({ iniziale, msgIniziale }: { iniziale: Dati | null, msgInizial
 
       <Section header={<Text>Widget</Text>} footer={<Text>{'Ultimo tocco sui tasti del widget: ' + (leggi('acquisti-tocco') || 'mai')}</Text>}>
         <Button title="Aggiorna adesso" action={async () => { const n = await carica(true); if (n) setD(n); ricaricaWidget(); setMsg(n ? 'Aggiornato.' : 'Dati non disponibili.') }} />
-        <Button title={`Pagina mostrata: ${pagina === 's' ? 'Scorte' : 'Container'} (tocca per cambiare)`} action={() => { const p = pagina === 's' ? 'c' : 's'; salvaPagina(p); setPagina(p); setTimeout(ricaricaWidget, 500) }} />
+        <Button title={`Pagina mostrata: ${(PAGINE.find(x => x[0] === pagina) || PAGINE[0])[1]} (tocca per cambiare)`} action={() => { const p = PAGINE[(PAGINE.findIndex(x => x[0] === pagina) + 1) % PAGINE.length][0]; salvaPagina(p); setPagina(p); setTimeout(ricaricaWidget, 500) }} />
         <Button title="Anteprima grande" action={async () => { await Widget.preview({ family: 'systemLarge' } as any) }} />
         <Button title="Anteprima medio" action={async () => { await Widget.preview({ family: 'systemMedium' } as any) }} />
         <Button title="Anteprima piccolo" action={async () => { await Widget.preview({ family: 'systemSmall' } as any) }} />

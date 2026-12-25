@@ -27,10 +27,11 @@ export function conLimite<T>(p: Promise<T>, ms = 6000, riserva: any = null): Pro
   return Promise.race([p.catch(() => riserva), new Promise<T>(r => setTimeout(() => r(riserva), ms))])
 }
 
-// ---------- pagina scelta con i tasti: 'c' container, 's' scorte ----------
-export type Pagina = 'c' | 's'
-export function leggiPagina(): Pagina { return leggi('acquisti-pagina') === 's' ? 's' : 'c' }
-export function salvaPagina(p: Pagina) { scrivi('acquisti-pagina', p) }
+// ---------- pagina scelta con i tasti in basso: 'h' home, 'o' ordini, 'c' container, 'a' arrivi ----------
+export type Pagina = 'h' | 'o' | 'c' | 'a'
+export const PAGINE: [Pagina, string, string][] = [['h', 'Home', 'house'], ['o', 'Ordini', 'cart'], ['c', 'Container', 'shippingbox'], ['a', 'Arrivi', 'truck.box']]
+export function leggiPagina(): Pagina { const v = leggi('acquisti-pagina2'); return v === 'o' || v === 'c' || v === 'a' ? v : 'h' }
+export function salvaPagina(p: string) { scrivi('acquisti-pagina2', p) }
 
 // ---------- scelte dentro le pagine ----------
 // Container: scheda 'oggi' | 'viaggio' | 'spostati'; container aperto ('' = si vede la lista)
@@ -43,7 +44,22 @@ export function salvaAperto(id: string) { scrivi('acquisti-aperto', id || '-') }
 export function leggiGiorni(): number { const v = Number(leggi('acquisti-giorni')); return v === 7 || v === 30 ? v : 14 }
 export function salvaGiorni(v: number) { scrivi('acquisti-giorni', String(v === 7 || v === 30 ? v : 14)) }
 
+// Ordini: articolo aperto ('' = lista) e prima riga mostrata; Arrivi: scheda e prima riga mostrata
+export function leggiArticolo(): string { const v = leggi('acquisti-articolo'); return v && v !== '-' ? v : '' }
+export function salvaArticolo(c: string) { scrivi('acquisti-articolo', c || '-') }
+export function leggiDa(): number { return Math.max(0, Number(leggi('acquisti-da')) || 0) }
+export function salvaDa(n: number) { scrivi('acquisti-da', String(Math.max(0, n || 0))) }
+export type SchedaArrivi = 'ritardo' | 'sette' | 'dopo'
+export function leggiSchedaArrivi(): SchedaArrivi { const v = leggi('acquisti-arrivi'); return v === 'ritardo' || v === 'dopo' ? v : 'sette' }
+export function salvaSchedaArrivi(v: string) { scrivi('acquisti-arrivi', v) }
+
 // ---------- dati ----------
+// riassunto della Dashboard acquisti (dentro scorte-widget.json, campo "dash"): articoli del Radar, cose da fare, arrivi
+// c codice, n nome, f fornitore, g in casa, u unità, t 'm' materia prima | 'i' imballo, e ultimo giorno per ordinare,
+// r finisce al ritmo di adesso, b finisce a budget, k 'o' ordina | 's' sollecita | 'a' anticipa, x arrivo già ordinato
+export type Articolo = { c: string, n: string, f?: string, g?: number, u?: string, t?: string, e: string, r?: string | null, b?: string | null, k?: string, x?: string | null }
+export type Consegna = { d: string, n: string, f?: string, q?: number | null, u?: string, s?: string }
+export type Dash = { dati?: string, agg?: number, fare?: { t: string, s?: string }[], nScad?: number, nPrezzi?: number, articoli?: Articolo[], arrivi?: Consegna[] }
 export type Arrivo = { container: string, fornitore?: string, prodotto?: string, proforma?: string, eta: string, porto?: string, etaSpostata?: boolean, etaPrima?: string }
 export type DatiContainer = {
   aggiornato?: string, inViaggio?: number, stato?: string, etichetta?: string, titolo?: string, azione?: string,
@@ -54,7 +70,7 @@ export type VoceScorta = { nome: string, finisce?: string, entro?: string | null
 export type InArrivo = { nome: string, da?: string, quando?: string }
 export type DatiScorte = {
   aggiornato?: string, controllo?: string, totale?: number, daOrdinare?: number, aBreve?: number, inArrivo?: number, coperte?: number,
-  voci?: VoceScorta[], giaInArrivo?: InArrivo[]
+  voci?: VoceScorta[], giaInArrivo?: InArrivo[], dash?: Dash
 }
 export type Dati = { container: DatiContainer | null, scorte: DatiScorte | null, preso?: number }
 
