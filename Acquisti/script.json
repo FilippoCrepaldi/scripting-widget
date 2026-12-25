@@ -1,7 +1,7 @@
 {
   "name": "Acquisti",
   "color": "rgba(31,99,198,1)",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Mini Dashboard acquisti: Home, Ordini (Radar), Container, Arrivi e Analisi",
   "localizedNames": null,
   "runInApp": false,

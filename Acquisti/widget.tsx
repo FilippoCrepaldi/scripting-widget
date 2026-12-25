@@ -474,7 +474,7 @@ function Casella({ pagina, icona, n, etichetta, colore }: { pagina: Pagina, icon
       <HStack spacing={0} alignment="top">
         <Numero n={n} etichetta={etichetta} colore={colore} />
         <Spacer />
-        <Image systemName={icona} font={13} foregroundStyle={C.tenue} />
+        <Image systemName={icona} font={13} foregroundStyle={C.tenue} frame={{ width: 20, height: 18 }} />
       </HStack>
     </VStack>
   </Button>
@@ -491,7 +491,7 @@ function Caselle({ d }: { d: Dati }) {
   return <HStack spacing={7}>
     <Casella pagina="o" icona="cart" n={ord == null ? '–' : String(ord)} etichetta="da decidere" colore={ord ? C.rossoTesto : C.testo} />
     <Casella pagina="c" icona="shippingbox" n={d.container ? String(cont) : '–'} etichetta="in porto" colore={cont ? C.bluTesto : C.testo} />
-    <Casella pagina="a" icona="truck.box" n={d.scorte?.dash ? String(arr) : '–'} etichetta="arrivi, 14 gg" colore={C.testo} />
+    <Casella pagina="a" icona="truck.box" n={d.scorte?.dash ? String(arr) : '–'} etichetta="in arrivo" colore={C.testo} />
   </HStack>
 }
 function StrisciaContainer({ c }: { c: DatiContainer | null }) {
@@ -769,7 +769,7 @@ function Menu({ d, pagina }: { d: Dati, pagina: Pagina }) {
       const sel = pagina === k, n = k === 'o' ? ord : k === 'c' ? cont : 0
       return <Button buttonStyle="plain" intent={CambiaPagina({ pagina: k })}>
         <VStack spacing={2} modifiers={fondo(sel ? C.tastoSel : C.tasto, 13, 0, { maxWidth: 'infinity', minHeight: 42, maxHeight: 42 })}>
-          <HStack spacing={3}>
+          <HStack spacing={3} frame={{ height: 18 }}>
             <Image systemName={icona} font={14} foregroundStyle={sel ? C.testo : C.tenue} />
             {n ? <Text font={10.5} fontWeight="bold" foregroundStyle={k === 'o' ? C.rossoTesto : C.bluTesto} monospacedDigit>{String(n)}</Text> : null}
           </HStack>
