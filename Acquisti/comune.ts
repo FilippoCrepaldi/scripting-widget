@@ -27,10 +27,10 @@ export function conLimite<T>(p: Promise<T>, ms = 6000, riserva: any = null): Pro
   return Promise.race([p.catch(() => riserva), new Promise<T>(r => setTimeout(() => r(riserva), ms))])
 }
 
-// ---------- pagina scelta con i tasti in basso: 'h' home, 'o' ordini, 'c' container, 'a' arrivi ----------
-export type Pagina = 'h' | 'o' | 'c' | 'a'
-export const PAGINE: [Pagina, string, string][] = [['h', 'Home', 'house'], ['o', 'Ordini', 'cart'], ['c', 'Container', 'shippingbox'], ['a', 'Arrivi', 'truck.box']]
-export function leggiPagina(): Pagina { const v = leggi('acquisti-pagina2'); return v === 'o' || v === 'c' || v === 'a' ? v : 'h' }
+// ---------- pagina scelta con i tasti in basso: 'h' home, 'o' ordini, 'c' container, 'a' arrivi, 'n' analisi ----------
+export type Pagina = 'h' | 'o' | 'c' | 'a' | 'n'
+export const PAGINE: [Pagina, string, string][] = [['h', 'Home', 'house'], ['o', 'Ordini', 'cart'], ['c', 'Container', 'shippingbox'], ['a', 'Arrivi', 'truck.box'], ['n', 'Analisi', 'chart.bar']]
+export function leggiPagina(): Pagina { const v = leggi('acquisti-pagina2'); return v === 'o' || v === 'c' || v === 'a' || v === 'n' ? v : 'h' }
 export function salvaPagina(p: string) { scrivi('acquisti-pagina2', p) }
 
 // ---------- scelte dentro le pagine ----------
@@ -53,13 +53,23 @@ export type SchedaArrivi = 'ritardo' | 'sette' | 'dopo'
 export function leggiSchedaArrivi(): SchedaArrivi { const v = leggi('acquisti-arrivi'); return v === 'ritardo' || v === 'dopo' ? v : 'sette' }
 export function salvaSchedaArrivi(v: string) { scrivi('acquisti-arrivi', v) }
 
+// Ordini: tutti, materie prime o imballi; Analisi: consumi, budget, scadenze
+export type Gruppo2 = 'tutti' | 'm' | 'i'
+export function leggiGruppo(): Gruppo2 { const v = leggi('acquisti-gruppo'); return v === 'm' || v === 'i' ? v : 'tutti' }
+export function salvaGruppo(v: string) { scrivi('acquisti-gruppo', v) }
+export type SchedaAnalisi = 'consumi' | 'budget' | 'scadenze'
+export function leggiAnalisi(): SchedaAnalisi { const v = leggi('acquisti-analisi'); return v === 'budget' || v === 'scadenze' ? v : 'consumi' }
+export function salvaAnalisi(v: string) { scrivi('acquisti-analisi', v) }
+
 // ---------- dati ----------
 // riassunto della Dashboard acquisti (dentro scorte-widget.json, campo "dash"): articoli del Radar, cose da fare, arrivi
 // c codice, n nome, f fornitore, g in casa, u unità, t 'm' materia prima | 'i' imballo, e ultimo giorno per ordinare,
 // r finisce al ritmo di adesso, b finisce a budget, k 'o' ordina | 's' sollecita | 'a' anticipa, x arrivo già ordinato
-export type Articolo = { c: string, n: string, f?: string, g?: number, u?: string, t?: string, e: string, r?: string | null, b?: string | null, k?: string, x?: string | null }
+export type Articolo = { c: string, n: string, f?: string, g?: number, u?: string, t?: string, e: string, r?: string | null, b?: string | null, k?: string, x?: string | null, h?: number[], p?: number[] }
+// h consumi veri dei sei mesi fino a quello dei dati, p budget dei quattro mesi dopo
+export type Analisi = { kg?: { h: number[], p: number[], c: number, b: number }, top?: { n: string, c: number, b: number }[], camb?: { n: string, p: number, da: number, a: number, u?: string }[] }
 export type Consegna = { d: string, n: string, f?: string, q?: number | null, u?: string, s?: string }
-export type Dash = { dati?: string, agg?: number, fare?: { t: string, s?: string }[], nScad?: number, nPrezzi?: number, articoli?: Articolo[], arrivi?: Consegna[] }
+export type Dash = { dati?: string, agg?: number, fare?: { t: string, s?: string }[], nScad?: number, scad?: { t: string, d: string, s?: string }[], ana?: Analisi, nPrezzi?: number, articoli?: Articolo[], arrivi?: Consegna[] }
 export type Arrivo = { container: string, fornitore?: string, prodotto?: string, proforma?: string, eta: string, porto?: string, etaSpostata?: boolean, etaPrima?: string }
 export type DatiContainer = {
   aggiornato?: string, inViaggio?: number, stato?: string, etichetta?: string, titolo?: string, azione?: string,

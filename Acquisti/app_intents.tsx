@@ -2,7 +2,7 @@
 // I parametri sono sempre oggetti con un valore: CambiaPagina({ pagina: 's' }), mai un valore semplice.
 // Qui non si importa nient'altro che comune.ts (niente Live Activity, niente pannello).
 import { AppIntentManager, AppIntentProtocol } from 'scripting'
-import { salvaPagina, salvaScheda, salvaAperto, salvaGiorni, salvaArticolo, salvaDa, salvaSchedaArrivi, scrivi, pausa, ricaricaWidget } from './comune'
+import { salvaPagina, salvaScheda, salvaAperto, salvaGiorni, salvaArticolo, salvaDa, salvaSchedaArrivi, salvaGruppo, salvaAnalisi, scrivi, pausa, ricaricaWidget } from './comune'
 
 // dopo ogni tasto: segna l'ora (prova che il tasto ha funzionato), aspetta che la memoria condivisa scriva, ridisegna
 async function fine(cosa: string) {
@@ -77,6 +77,26 @@ export const CambiaArrivi = AppIntentManager.register({
   protocol: AppIntentProtocol.AppIntent,
   perform: async ({ scheda }: { scheda: string }) => {
     salvaSchedaArrivi(scheda); salvaDa(0)
+    await fine(scheda)
+  },
+})
+
+// pagina Ordini: Tutti / Materie prime / Imballi
+export const CambiaGruppo = AppIntentManager.register({
+  name: 'CambiaGruppo',
+  protocol: AppIntentProtocol.AppIntent,
+  perform: async ({ gruppo }: { gruppo: string }) => {
+    salvaGruppo(gruppo); salvaDa(0)
+    await fine(gruppo)
+  },
+})
+
+// pagina Analisi: Consumi / Budget / Scadenze (anche dalla Home)
+export const CambiaAnalisi = AppIntentManager.register({
+  name: 'CambiaAnalisi',
+  protocol: AppIntentProtocol.AppIntent,
+  perform: async ({ scheda }: { scheda: string }) => {
+    salvaPagina('n'); salvaAnalisi(scheda)
     await fine(scheda)
   },
 })

@@ -1,11 +1,12 @@
-// widget.tsx – "Acquisti" 2.0: mini Dashboard con quattro pagine, tasti in basso.
+// widget.tsx – "Acquisti" 2.1: mini Dashboard con cinque pagine, tasti in basso.
 // Home: numeri, cose da fare, container, cosa finisce prima. Ordini: Radar a 7 / 14 / 30 giorni e scheda dell'articolo.
 // Container: schede Oggi / In viaggio / Spostati e scheda del container (come nella 1.3). Arrivi: in ritardo / 14 giorni / più avanti.
+// Analisi: consumi contro budget, budget ritoccato, scadenze dei contratti.
 // Niente Link nel widget: con un solo Link il widgetURL verrebbe ignorato ovunque.
 import { VStack, HStack, Text, Image, Spacer, Button, RoundedRectangle, Circle, Widget, modifiers } from 'scripting'
-import { CambiaPagina, CambiaScheda, ApriContainer, CambiaGiorni, ApriArticolo, Scorri, CambiaArrivi } from './app_intents'
+import { CambiaPagina, CambiaScheda, ApriContainer, CambiaGiorni, ApriArticolo, Scorri, CambiaArrivi, CambiaGruppo, CambiaAnalisi } from './app_intents'
 import {
-  carica, leggiPagina, leggiScheda, leggiAperto, leggiGiorni, leggiArticolo, leggiDa, leggiSchedaArrivi, PAGINE, urlDati, APRI_PANNELLO, gg, giornoMese, ggmm, quandoAgg, orePassate, qtaTesto, eContainer,
+  carica, leggiPagina, leggiScheda, leggiAperto, leggiGiorni, leggiArticolo, leggiDa, leggiSchedaArrivi, leggiGruppo, leggiAnalisi, PAGINE, MESI, pd, urlDati, APRI_PANNELLO, gg, giornoMese, ggmm, quandoAgg, orePassate, qtaTesto, eContainer,
   type Dati, type DatiContainer, type DatiScorte, type Arrivo, type Pagina, type Scheda, type Dash, type Articolo, type Consegna,
 } from './comune'
 
@@ -418,16 +419,39 @@ function RigaArticolo({ a, ultima, alto = 42 }: { a: Articolo, ultima: boolean, 
   const p = pillola(a), f = finisce(a)
   return <Button buttonStyle="plain" intent={ApriArticolo({ codice: a.c })}>
     <VStack spacing={0}>
-      <HStack spacing={8} frame={{ maxWidth: 'infinity', minHeight: alto - 1, maxHeight: alto - 1 }}>
+      <HStack spacing={8} frame={{ maxWidth: 'infinity', minHeight: alto - 3, maxHeight: alto - 3 }}>
         <VStack alignment="leading" spacing={1} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
           <Text font={13.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{a.n}</Text>
           <Text font={11.5} foregroundStyle={C.tenue} lineLimit={1}>{[f ? `finisce il ${ggmm(f)}` : '', a.g != null ? `${mille(a.g)} ${a.u || ''} in casa` : ''].filter(Boolean).join(' · ')}</Text>
         </VStack>
         <Text font={11.5} fontWeight="bold" foregroundStyle={p.col} lineLimit={1} modifiers={fondo(p.fondo, 11, { top: 4, bottom: 4, leading: 9, trailing: 9 })}>{p.testo}</Text>
       </HStack>
-      {ultima ? null : <Linea />}
+      <Tempo data={f} colore={p.fondo === C.koFondo ? C.koFondo : p.col === C.ambra ? C.ambra : C.azzurro} />
     </VStack>
   </Button>
+}
+// linea sottile sotto la riga: quanto manca alla fine, su otto settimane
+function Tempo({ data, colore }: { data?: string, colore: any }) {
+  const n = data ? Math.max(1, Math.min(56, gg(data))) : 0
+  return <HStack spacing={0} modifiers={fondo(C.linea, 1.5, 0, { maxWidth: 'infinity', minHeight: 3, maxHeight: 3, alignment: 'leading' })}>
+    <RoundedRectangle cornerRadius={1.5} fill={colore} frame={{ width: Math.max(4, Math.round(n / 56 * 312)), height: 3 }} />
+    <Spacer />
+  </HStack>
+}
+// colonne: mesi passati pieni, mesi a budget più chiari
+const breve = (n: number) => n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace('.', ',').replace(',0', '')}k` : String(n)
+function Colonne({ storico, budget, dal, alto }: { storico: number[], budget: number[], dal?: string, alto: number }) {
+  const v = [...storico, ...budget], max = Math.max(1, ...v), m0 = pd(dal || new Date().toISOString()).getMonth() - storico.length + 1
+  return <HStack spacing={4} alignment="bottom" frame={{ maxWidth: 'infinity', minHeight: alto + 32, maxHeight: alto + 32 }}>
+    {v.map((x, i) => <VStack spacing={3} frame={{ maxWidth: 'infinity' }}>
+      <Text font={10} fontWeight="medium" foregroundStyle={i < storico.length ? C.testo : C.tenue} lineLimit={1} minScaleFactor={0.7} monospacedDigit>{breve(x)}</Text>
+      <RoundedRectangle cornerRadius={4} fill={i < storico.length ? C.azzurro : '#3E5C95'} frame={{ width: 20, height: Math.max(3, Math.round(x / max * alto)) }} />
+      <Text font={10.5} foregroundStyle={i === storico.length - 1 ? C.testo : C.tenue} lineLimit={1}>{MESI[(m0 + i + 24) % 12]}</Text>
+    </VStack>)}
+  </HStack>
+}
+function Chiave({ colore, testo }: { colore: any, testo: string }) {
+  return <HStack spacing={4}><Circle fill={colore} frame={{ width: 7, height: 7 }} /><Text font={11} foregroundStyle={C.tenue}>{testo}</Text></HStack>
 }
 // in fondo alle liste lunghe: ‹ 1–8 di 20 ›
 function Pagine({ da, per, tot }: { da: number, per: number, tot: number }) {
@@ -444,10 +468,14 @@ function Pagine({ da, per, tot }: { da: number, per: number, tot: number }) {
 // ---------- Home ----------
 const GIORNI = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato']
 const MESI_L = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre']
-function Casella({ pagina, n, etichetta, colore }: { pagina: Pagina, n: string, etichetta: string, colore: any }) {
+function Casella({ pagina, icona, n, etichetta, colore }: { pagina: Pagina, icona: string, n: string, etichetta: string, colore: any }) {
   return <Button buttonStyle="plain" intent={CambiaPagina({ pagina })}>
-    <VStack alignment="leading" spacing={0} modifiers={fondo(C.riquadro, 14, { top: 7, bottom: 8, leading: 11, trailing: 6 }, { maxWidth: 'infinity', alignment: 'leading' })}>
-      <Numero n={n} etichetta={etichetta} colore={colore} />
+    <VStack alignment="leading" spacing={0} modifiers={fondo(C.riquadro, 14, { top: 7, bottom: 8, leading: 11, trailing: 9 }, { maxWidth: 'infinity', alignment: 'leading' })}>
+      <HStack spacing={0} alignment="top">
+        <Numero n={n} etichetta={etichetta} colore={colore} />
+        <Spacer />
+        <Image systemName={icona} font={13} foregroundStyle={C.tenue} />
+      </HStack>
     </VStack>
   </Button>
 }
@@ -461,9 +489,9 @@ function numeri(d: Dati) {
 function Caselle({ d }: { d: Dati }) {
   const { ord, cont, arr } = numeri(d)
   return <HStack spacing={7}>
-    <Casella pagina="o" n={ord == null ? '–' : String(ord)} etichetta="da decidere" colore={ord ? C.rossoTesto : C.testo} />
-    <Casella pagina="c" n={d.container ? String(cont) : '–'} etichetta="cont. in porto" colore={cont ? C.bluTesto : C.testo} />
-    <Casella pagina="a" n={d.scorte?.dash ? String(arr) : '–'} etichetta="arrivi in 14 gg" colore={C.testo} />
+    <Casella pagina="o" icona="cart" n={ord == null ? '–' : String(ord)} etichetta="da decidere" colore={ord ? C.rossoTesto : C.testo} />
+    <Casella pagina="c" icona="shippingbox" n={d.container ? String(cont) : '–'} etichetta="in porto" colore={cont ? C.bluTesto : C.testo} />
+    <Casella pagina="a" icona="truck.box" n={d.scorte?.dash ? String(arr) : '–'} etichetta="arrivi, 14 gg" colore={C.testo} />
   </HStack>
 }
 function StrisciaContainer({ c }: { c: DatiContainer | null }) {
@@ -484,30 +512,63 @@ function datiDel(d: Dati) {
   const g = d.scorte?.dash?.dati || d.scorte?.controllo
   return g ? { t: `dati del ${ggmm(g)}`, vecchi: -gg(g) > 5 } : { t: '', vecchi: false }
 }
+// prossimi cinque giorni di lavoro: quante consegne, container e scadenze
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+function Settimana({ d }: { d: Dati }) {
+  const giorni: string[] = [], x = new Date()
+  while (giorni.length < 5) { if (x.getDay() % 6 !== 0) giorni.push(iso(x)); x.setDate(x.getDate() + 1) }
+  const dash = d.scorte?.dash
+  return <Button buttonStyle="plain" intent={CambiaPagina({ pagina: 'a' })}>
+    <HStack spacing={5}>
+      {giorni.map((g, i) => {
+        const cons = nArr(d).filter(a => a.d === g).length + (d.container?.arrivi || []).filter(a => a.eta === g).length, scad = (dash?.scad || []).filter(a => a.d === g).length
+        const oggi = gg(g) === 0
+        return <VStack spacing={2} modifiers={fondo(oggi ? C.tastoSel : C.riquadro, 12, { top: 6, bottom: 7 }, { maxWidth: 'infinity' })}>
+          <Text font={10.5} foregroundStyle={oggi ? '#DCE9FF' : C.tenue}>{GIORNI[pd(g).getDay()].slice(0, 3).toLowerCase()}</Text>
+          <Text font={16} fontWeight="bold" foregroundStyle={C.testo} monospacedDigit>{String(pd(g).getDate())}</Text>
+          <HStack spacing={3} frame={{ height: 7 }}>
+            {Array.from({ length: Math.min(3, cons) }).map(() => <Circle fill={C.azzurro} frame={{ width: 6, height: 6 }} />)}
+            {Array.from({ length: Math.min(2, scad) }).map(() => <Circle fill={C.ambra} frame={{ width: 6, height: 6 }} />)}
+          </HStack>
+        </VStack>
+      })}
+    </HStack>
+  </Button>
+}
+function saluto() { const h = new Date().getHours(); return h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera' }
+// dove porta una cosa da fare
+function doveVa(t: string) { return /arrivo/i.test(t) ? CambiaPagina({ pagina: 'a' }) : /^(ordina|anticipa)/i.test(t) ? CambiaPagina({ pagina: 'o' }) : CambiaAnalisi({ scheda: 'scadenze' }) }
 function Home({ d }: { d: Dati }) {
   const xl = XL(), dash = d.scorte?.dash, o = new Date(), dd = datiDel(d)
-  const fare = (dash?.fare || []).slice(0, 3), art = (dash?.articoli || []).slice(0, xl ? 4 : 3)
-  return <VStack alignment="leading" spacing={9} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    <HStack spacing={6}>
-      <Text font={18} fontWeight="bold" foregroundStyle={C.testo} lineLimit={1} minScaleFactor={0.8}>{`${GIORNI[o.getDay()]} ${o.getDate()} ${MESI_L[o.getMonth()]}`}</Text>
-      <Spacer />
-      <Text font={11.5} foregroundStyle={dd.vecchi ? C.rossoTesto : C.tenue} lineLimit={1}>{dd.t}</Text>
-    </HStack>
+  const fare = (dash?.fare || []).slice(0, 2), art = (dash?.articoli || []).slice(0, 3)
+  return <VStack alignment="leading" spacing={xl ? 6 : 8} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
+    <VStack alignment="leading" spacing={1} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+      <Text font={19} fontWeight="bold" foregroundStyle={C.testo} lineLimit={1}>{`${saluto()} Filippo`}</Text>
+      <HStack spacing={6}>
+        <Text font={12} foregroundStyle={C.tenue} lineLimit={1}>{`${GIORNI[o.getDay()]} ${o.getDate()} ${MESI_L[o.getMonth()]}`}</Text>
+        <Spacer />
+        <Text font={12} foregroundStyle={dd.vecchi ? C.rossoTesto : C.tenue} lineLimit={1}>{dd.t}</Text>
+      </HStack>
+    </VStack>
     <Caselle d={d} />
+    {xl ? <Settimana d={d} /> : null}
     {xl ? <StrisciaContainer c={d.container} /> : null}
-    {xl && fare.length ? <VStack alignment="leading" spacing={7} modifiers={fondo(C.riquadro, 14, { top: 10, bottom: 11, leading: 12, trailing: 10 }, { maxWidth: 'infinity', alignment: 'leading' })}>
+    {xl && fare.length ? <VStack alignment="leading" spacing={6} modifiers={fondo(C.riquadro, 14, { top: 9, bottom: 9, leading: 12, trailing: 10 }, { maxWidth: 'infinity', alignment: 'leading' })}>
       <Text font={12} fontWeight="semibold" foregroundStyle={C.azzurro}>Da fare prima di tutto</Text>
-      {fare.map((x, i) => <HStack spacing={9}>
-        <Text font={11.5} fontWeight="bold" foregroundStyle={C.sfondo} modifiers={fondo('#FFFFFF', 10, 0, { width: 20, height: 20 })}>{String(i + 1)}</Text>
-        <VStack alignment="leading" spacing={0} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-          <Text font={13} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1} minScaleFactor={0.85}>{x.t}</Text>
-          {x.s ? <Text font={11} foregroundStyle={C.tenue} lineLimit={1}>{x.s}</Text> : null}
-        </VStack>
-      </HStack>)}
+      {fare.map((x, i) => <Button buttonStyle="plain" intent={doveVa(x.t)}>
+        <HStack spacing={9} frame={{ maxWidth: 'infinity' }}>
+          <Text font={11.5} fontWeight="bold" foregroundStyle={C.sfondo} modifiers={fondo('#FFFFFF', 10, 0, { width: 20, height: 20 })}>{String(i + 1)}</Text>
+          <VStack alignment="leading" spacing={0} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+            <Text font={13} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1} minScaleFactor={0.85}>{x.t}</Text>
+            {x.s ? <Text font={11} foregroundStyle={C.tenue} lineLimit={1}>{x.s}</Text> : null}
+          </VStack>
+          <Image systemName="chevron.right" font={10} foregroundStyle={C.tenue} />
+        </HStack>
+      </Button>)}
     </VStack> : null}
-    <VStack alignment="leading" spacing={0}>
+    <VStack alignment="leading" spacing={3}>
       <Text font={12} fontWeight="semibold" foregroundStyle={C.azzurro}>Cosa finisce prima</Text>
-      {art.length ? art.map((a, i) => <RigaArticolo a={a} ultima={i === art.length - 1} alto={xl ? 39 : 37} />)
+      {art.length ? art.map(a => <RigaArticolo a={a} ultima alto={xl ? 36 : 37} />)
         : <Text font={13} foregroundStyle={C.tenue} padding={{ top: 6 }}>{dash ? 'Niente a rischio nei prossimi 45 giorni' : 'Radar in arrivo con il prossimo aggiornamento dei dati'}</Text>}
     </VStack>
     <Spacer />
@@ -529,13 +590,13 @@ function Barretta({ etichetta, data, colore }: { etichetta: string, data?: strin
     </HStack>
   </VStack>
 }
-function SchedaArticolo({ a, l, arrivi }: { a: Articolo, l: Articolo[], arrivi: Consegna[] }) {
+function SchedaArticolo({ a, l, arrivi, dal }: { a: Articolo, l: Articolo[], arrivi: Consegna[], dal?: string }) {
   const i = l.findIndex(x => x.c === a.c), prima = i > 0 ? l[i - 1].c : '', dopo = i >= 0 && i < l.length - 1 ? l[i + 1].c : ''
   const n = gg(a.e), rosso = n <= 3
   const cosa = a.k === 's' ? 'Sollecita la consegna' : a.k === 'a' ? "Anticipa l'arrivo" : n < 0 ? 'Ordina subito' : n === 0 ? 'Ordina oggi' : `Ordina entro il ${giornoMese(a.e)}`
   const perche = a.k === 's' ? (n > 0 ? `serve entro il ${giornoMese(a.e)}` : 'è già tardi') : a.k === 'a' && a.x ? `arriva il ${giornoMese(a.x)}, dopo la fine` : n < 0 ? `andava ordinato il ${giornoMese(a.e)}` : n > 0 ? `mancano ${n} giorni` : ''
-  const suoi = arrivi.filter(x => x.n === a.n).slice(0, 3)
-  return <VStack alignment="leading" spacing={XL() ? 10 : 8} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
+  const suoi = arrivi.filter(x => x.n === a.n).slice(0, 2)
+  return <VStack alignment="leading" spacing={XL() ? 9 : 8} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
     <HStack spacing={6}>
       <TastoPiccolo testo="‹ Lista" intent={ApriArticolo({ codice: '' })} largo />
       <Spacer />
@@ -546,18 +607,24 @@ function SchedaArticolo({ a, l, arrivi }: { a: Articolo, l: Articolo[], arrivi: 
     </HStack>
     <VStack alignment="leading" spacing={3}>
       <Text font={19} fontWeight="bold" foregroundStyle={C.testo} lineLimit={XL() ? 2 : 1} minScaleFactor={0.7}>{a.n}</Text>
-      <Text font={13} foregroundStyle={C.tenue} lineLimit={1}>{[a.f, XL() ? (a.t === 'i' ? 'imballo' : 'materia prima') : a.g != null ? `${mille(a.g)} ${a.u || ''} in casa` : '', XL() ? a.c : ''].filter(Boolean).join(' · ')}</Text>
+      <Text font={13} foregroundStyle={C.tenue} lineLimit={1}>{[a.f, a.g != null ? `${mille(a.g)} ${a.u || ''} in casa` : ''].filter(Boolean).join(' · ')}</Text>
     </VStack>
     <VStack alignment="leading" spacing={1} modifiers={fondo(rosso ? C.rosso : C.tastoSel, 14, { top: 10, bottom: 11, leading: 13, trailing: 12 }, { maxWidth: 'infinity', alignment: 'leading' })}>
       <Text font={17} fontWeight="bold" foregroundStyle="white" lineLimit={1}>{cosa}</Text>
       {perche ? <Text font={12.5} foregroundStyle="white" opacity={0.9} lineLimit={1}>{perche}</Text> : null}
     </VStack>
-    <VStack alignment="leading" spacing={XL() ? 14 : 7} modifiers={fondo(C.riquadro, 14, { top: 11, bottom: 13, leading: 13, trailing: 13 }, { maxWidth: 'infinity', alignment: 'leading' })}>
-      {XL() ? <Valore etichetta="in casa" valore={a.g != null ? `${mille(a.g)} ${a.u || ''}` : '–'} /> : null}
+    <VStack alignment="leading" spacing={XL() ? 10 : 7} modifiers={fondo(C.riquadro, 14, { top: 11, bottom: 13, leading: 13, trailing: 13 }, { maxWidth: 'infinity', alignment: 'leading' })}>
       <Barretta etichetta="Finisce al ritmo di adesso" data={a.r} colore={C.azzurro} />
       <Barretta etichetta="Finisce a budget" data={a.b} colore="#FFFFFF" />
     </VStack>
-    {XL() ? <VStack alignment="leading" spacing={4}>
+    {XL() && a.h && a.h.some(x => x > 0) ? <VStack alignment="leading" spacing={6} modifiers={fondo(C.riquadro, 14, { top: 10, bottom: 10, leading: 13, trailing: 13 }, { maxWidth: 'infinity', alignment: 'leading' })}>
+      <HStack spacing={10}>
+        <Text font={12.5} fontWeight="semibold" foregroundStyle={C.testo}>{`Al mese, in ${a.u || ''}`}</Text><Spacer />
+        <Chiave colore={C.azzurro} testo="consumato" /><Chiave colore="#3E5C95" testo="a budget" />
+      </HStack>
+      <Colonne storico={a.h} budget={a.p || []} dal={dal} alto={62} />
+    </VStack> : null}
+    {XL() ? <VStack alignment="leading" spacing={3}>
       <Text font={12} fontWeight="semibold" foregroundStyle={C.azzurro}>Già ordinato</Text>
       {suoi.length ? suoi.map(x => <Text font={13} foregroundStyle={gg(x.d) < 0 ? C.rossoTesto : C.testo} lineLimit={1}>{`${mille(x.q)} ${x.u || ''} · ${gg(x.d) < 0 ? 'attesi il' : 'arrivano il'} ${giornoMese(x.d)}`}</Text>)
         : <Text font={13} foregroundStyle={C.tenue}>Nessuna consegna in arrivo</Text>}
@@ -568,15 +635,16 @@ function SchedaArticolo({ a, l, arrivi }: { a: Articolo, l: Articolo[], arrivi: 
 function PaginaOrdini({ d }: { d: Dati }) {
   const dash = d.scorte?.dash
   if (!dash) return <PaginaScorte s={d.scorte} /> // dati nel formato vecchio
-  const tutti = dash.articoli || [], giorni = leggiGiorni(), l = tutti.filter(a => gg(a.e) <= giorni)
-  const cod = leggiArticolo(), a = cod ? tutti.find(x => x.c === cod) : undefined
-  if (a) return <SchedaArticolo a={a} l={l.includes(a) ? l : tutti} arrivi={nArr(d)} />
-  const per = XL() ? 8 : 4, da = leggiDa() < l.length ? leggiDa() : 0, righe = l.slice(da, da + per), dd = datiDel(d)
+  const gr = leggiGruppo(), tutti = (dash.articoli || []).filter(a => gr === 'tutti' || a.t === gr), giorni = leggiGiorni(), l = tutti.filter(a => gg(a.e) <= giorni)
+  const cod = leggiArticolo(), a = cod ? (dash.articoli || []).find(x => x.c === cod) : undefined
+  if (a) return <SchedaArticolo a={a} l={l.includes(a) ? l : dash.articoli || []} arrivi={nArr(d)} dal={dash.dati} />
+  const per = XL() ? 7 : 4, da = leggiDa() < l.length ? leggiDa() : 0, righe = l.slice(da, da + per), dd = datiDel(d)
   return <VStack alignment="leading" spacing={9} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
     <Barra voci={[7, 14, 30].map(n => ({ testo: `${n} giorni`, n: String(tutti.filter(x => gg(x.e) <= n).length), sel: giorni === n, intent: CambiaGiorni({ giorni: String(n) }) }))} />
+    {XL() ? <Barra voci={([['tutti', 'Tutti'], ['m', 'Materie prime'], ['i', 'Imballi']] as [string, string][]).map(([k, t]) => ({ testo: t, sel: gr === k, intent: CambiaGruppo({ gruppo: k }) }))} /> : null}
     <Titoletto testo="Da ordinare o sollecitare" destra={dd.t} destraRossa={dd.vecchi} />
     <VStack spacing={0}>
-      {righe.length ? righe.map((x, i) => <RigaArticolo a={x} ultima={i === righe.length - 1} alto={XL() ? 44 : 40} />)
+      {righe.length ? righe.map((x, i) => <RigaArticolo a={x} ultima={i === righe.length - 1} alto={XL() ? 45 : 40} />)
         : <Text font={13.5} foregroundStyle={C.testo}>{`Niente da ordinare nei prossimi ${giorni} giorni`}</Text>}
     </VStack>
     <Spacer />
@@ -618,6 +686,78 @@ function PaginaArrivi({ d }: { d: Dati }) {
     </VStack>
     <Spacer />
     <Pagine da={da} per={per} tot={l.length} />
+  </VStack>
+}
+
+// ---------- Analisi ----------
+function PaginaAnalisi({ d }: { d: Dati }) {
+  const dash = d.scorte?.dash, A = dash?.ana, sc = leggiAnalisi(), dd = datiDel(d), xl = XL()
+  if (!dash || !A) return <Vuoto testo="Analisi disponibili dal prossimo aggiornamento dei dati" />
+  const voci = ([['consumi', 'Consumi'], ['budget', 'Budget'], ['scadenze', 'Scadenze']] as [string, string][]).map(([k, t]) => ({ testo: t, sel: sc === k, intent: CambiaAnalisi({ scheda: k }) }))
+  let corpo: any = null
+  if (sc === 'consumi' && A.kg) {
+    const k = A.kg, pc = k.b > 0 ? Math.round((k.c / k.b - 1) * 100) : 0, max = Math.max(1, ...(A.top || []).map(x => Math.max(x.c, x.b)))
+    corpo = <VStack alignment="leading" spacing={10} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+      <HStack spacing={12} modifiers={fondo(C.riquadro, 14, { top: 10, bottom: 10, leading: 13, trailing: 13 }, { maxWidth: 'infinity' })}>
+        <Text font={30} fontWeight="bold" foregroundStyle={pc > 3 ? C.ambra : pc < -3 ? C.azzurro : C.verde} monospacedDigit lineLimit={1}>{`${pc > 0 ? '+' : pc < 0 ? '−' : ''}${Math.abs(pc)}%`}</Text>
+        <VStack alignment="leading" spacing={1} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+          <Text font={13.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>materie prime sul budget</Text>
+          <Text font={11.5} foregroundStyle={C.tenue} lineLimit={1} minScaleFactor={0.8}>{`3 mesi: ${mille(k.c)} kg, a budget ${mille(k.b)}`}</Text>
+        </VStack>
+      </HStack>
+      {xl ? <VStack alignment="leading" spacing={6} modifiers={fondo(C.riquadro, 14, { top: 10, bottom: 10, leading: 13, trailing: 13 }, { maxWidth: 'infinity', alignment: 'leading' })}>
+        <HStack spacing={10}><Text font={12.5} fontWeight="semibold" foregroundStyle={C.testo}>Al mese, in kg</Text><Spacer /><Chiave colore={C.azzurro} testo="consumato" /><Chiave colore="#3E5C95" testo="a budget" /></HStack>
+        <Colonne storico={k.h} budget={k.p} dal={dash.dati} alto={58} />
+      </VStack> : null}
+      <VStack alignment="leading" spacing={xl ? 8 : 6} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+        {(A.top || []).slice(0, xl ? 6 : 4).map(x => {
+          const p = x.b > 0 ? Math.round((x.c / x.b - 1) * 100) : null
+          return <VStack alignment="leading" spacing={3} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+            <HStack spacing={6}>
+              <Text font={12.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{x.n}</Text><Spacer />
+              <Text font={12.5} fontWeight="bold" foregroundStyle={p == null ? C.tenue : p > 10 ? C.ambra : p < -10 ? C.azzurro : C.testo} monospacedDigit>{p == null ? '' : `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p)}%`}</Text>
+            </HStack>
+            <HStack spacing={0} modifiers={fondo(C.linea, 3, 0, { maxWidth: 'infinity', minHeight: 6, maxHeight: 6, alignment: 'leading' })}>
+              <RoundedRectangle cornerRadius={3} fill={C.azzurro} frame={{ width: Math.max(4, Math.round(x.c / max * 312)), height: 6 }} /><Spacer />
+            </HStack>
+          </VStack>
+        })}
+      </VStack>
+    </VStack>
+  } else if (sc === 'budget') {
+    const l = (A.camb || []).slice(0, xl ? 8 : 5)
+    corpo = <VStack alignment="leading" spacing={7} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+      <Titoletto testo="Budget ritoccato in una settimana" destra={dd.t} destraRossa={dd.vecchi} />
+      {l.length ? l.map(x => <HStack spacing={10} modifiers={fondo(C.riquadro, 12, { leading: 12, trailing: 12 }, { maxWidth: 'infinity', minHeight: xl ? 44 : 36, maxHeight: xl ? 44 : 36 })}>
+        <Image systemName={x.p > 0 ? 'arrow.up.right' : 'arrow.down.right'} font={13} fontWeight="bold" foregroundStyle={x.p > 0 ? C.ambra : C.azzurro} />
+        <VStack alignment="leading" spacing={1} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+          <Text font={13} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{x.n}</Text>
+          {xl ? <Text font={11.5} foregroundStyle={C.tenue} lineLimit={1}>{`da ${mille(x.da)} a ${mille(x.a)} ${x.u || ''}`}</Text> : null}
+        </VStack>
+        <Text font={14} fontWeight="bold" foregroundStyle={x.p > 0 ? C.ambra : C.azzurro} monospacedDigit>{!x.da ? 'nuovo' : x.p > 300 ? 'molto di più' : `${x.p > 0 ? '+' : '−'}${Math.abs(x.p)}%`}</Text>
+      </HStack>) : <Text font={13.5} foregroundStyle={C.testo}>Nessun cambiamento importante</Text>}
+    </VStack>
+  } else {
+    const l = (dash.scad || []).slice(0, xl ? 8 : 5)
+    corpo = <VStack alignment="leading" spacing={0} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+      <Titoletto testo="Contratti e offerte, 30 giorni" destra={l.length ? '' : dd.t} />
+      {l.length ? l.map((x, i) => { const n = gg(x.d); return <VStack spacing={0}>
+        <HStack spacing={9} frame={{ maxWidth: 'infinity', minHeight: 47, maxHeight: 47 }}>
+          <Text font={13} fontWeight="bold" foregroundStyle={n < 0 ? C.rossoTesto : C.testo} frame={{ width: 46, alignment: 'leading' }} lineLimit={1}>{giornoMese(x.d)}</Text>
+          <VStack alignment="leading" spacing={1} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+            <Text font={13.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{x.t}</Text>
+            <Text font={11.5} foregroundStyle={C.tenue} lineLimit={1}>{x.s || ''}</Text>
+          </VStack>
+          <Text font={11.5} fontWeight="semibold" foregroundStyle={n < 0 ? C.rossoTesto : n <= 7 ? C.ambra : C.tenue} lineLimit={1}>{n < 0 ? 'scaduta' : n === 0 ? 'oggi' : `tra ${n} gg`}</Text>
+        </HStack>
+        {i === l.length - 1 ? null : <Linea />}
+      </VStack> }) : <Text font={13.5} foregroundStyle={C.testo} padding={{ top: 8 }}>Nessuna scadenza vicina</Text>}
+    </VStack>
+  }
+  return <VStack alignment="leading" spacing={10} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
+    <Barra voci={voci} />
+    {corpo}
+    <Spacer />
   </VStack>
 }
 
@@ -674,7 +814,7 @@ async function disegna() {
   else if (fam === 'systemSmall') corpo = <Piccolo d={d} />
   else if (fam === 'systemMedium') corpo = <Medio d={d} />
   else corpo = <VStack alignment="leading" spacing={10} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    {pagina === 'o' ? <PaginaOrdini d={d} /> : pagina === 'c' ? <PaginaContainer c={d.container} /> : pagina === 'a' ? <PaginaArrivi d={d} /> : <Home d={d} />}
+    {pagina === 'o' ? <PaginaOrdini d={d} /> : pagina === 'c' ? <PaginaContainer c={d.container} /> : pagina === 'a' ? <PaginaArrivi d={d} /> : pagina === 'n' ? <PaginaAnalisi d={d} /> : <Home d={d} />}
     <Menu d={d} pagina={pagina} />
   </VStack>
 
