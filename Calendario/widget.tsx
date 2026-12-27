@@ -1,15 +1,16 @@
 // widget.tsx – Calendario: ora, data, meteo, impegni e pulsanti
-// Parametro del widget: 1 Ora gigante · 2 Conto alla rovescia · 3 Striscia · 4 Cruscotto · 5 Settimana
-// Grande: senza parametro il nuovo "B" (impegni con settimana / meteo) · 6 il vecchio "A" (fino alla 1.5.1)
+// Senza parametro (medio, grande, pagina intera): grafica 2.0, chiara come Acquisti e DaFare.
+//   Riquadro blu = prossimo impegno; tocca un giorno per i suoi impegni, un impegno per il dettaglio, il meteo per le previsioni.
+// Parametro, vecchi disegni: medio 1 Ora gigante, 3 Striscia; grande 4 Cruscotto, 5 Settimana, 6 il grande fino alla 1.5.1
 import {
   VStack, HStack, ZStack, Text, Image, Spacer, DateLabel, Button, Link, Gauge,
-  RoundedRectangle, Rectangle, Circle, Widget,
+  RoundedRectangle, Rectangle, Circle, Widget, gradient, modifiers,
 } from 'scripting'
 import {
   GIORNI, GG, G1, MESI, MM, NOME_SCRIPT, inizioGiorno, hhmm, leggiStato,
   eventiTra, prossimi, promemoria, meteo, salvaQuanti, precipitazione, chiave, type Ev, type Meteo, type Prom,
 } from './comune'
-import { CambiaGiorno, CambiaEvento, ScegliGiorno, Completa, CambiaSettimana, CambiaVista, ScegliGiornoMeteo } from './app_intents'
+import { CambiaGiorno, CambiaEvento, ScegliGiorno, Completa, CambiaSettimana, CambiaVista, ScegliGiornoMeteo, ApriRiquadro } from './app_intents'
 
 // Colori di sistema: si leggono bene sia sullo sfondo sfocato sia in chiaro/scuro
 const C = {
@@ -183,12 +184,8 @@ function OraGigante({ m, prossimo }: { m: Meteo | null, prossimo: Ev | null }) {
   </VStack>
 }
 
-// ---------- 2. Ora, meteo e conto alla rovescia (media) ----------
 const maiuscola = (t: string) => t ? t.charAt(0).toUpperCase() + t.slice(1) : t
 
-// ---------- 7. Grande "B" (1.6.0): in alto ora e meteo; sotto impegni con settimana, oppure il meteo ----------
-const TINTA_BLU = 'rgba(10,132,255,0.26)'
-// Icone meteo piene e colorate per tipo: così si capisce subito se piove, c'è sole, nuvole, neve o temporale
 // Emoji di Apple per il meteo (vista meteo): si capisce subito se piove, c'è sole, nuvole, neve o temporale
 function emojiMeteo(nome: string): string {
   const n = nome || 'cloud'
@@ -205,190 +202,261 @@ function emojiMeteo(nome: string): string {
   if (/sun/.test(n)) return '☀️'
   return '☁️'
 }
-function EmojiMeteo({ nome, size }: { nome: string, size: number }) {
-  return <Text font={size}>{emojiMeteo(nome)}</Text>
+// ---------- grafica 2.0 (medio, grande, pagina intera) ----------
+const sfuma = (colors: string[], startPoint: string, endPoint: string) => gradient('linear', { colors, startPoint, endPoint } as any)
+// Colori della Dashboard, sempre chiari anche con l'iPhone in modalità scura (scelta di Filippo)
+const N: any = {
+  sfondo: sfuma(['#BBD7F8', '#F0F6FF', '#DCE7FC'], 'topTrailing', 'bottomLeading'),
+  eroe: sfuma(['#26358C', '#3152B8', '#4F83D2'], 'topLeading', 'bottomTrailing'),
+  riquadro: '#FFFFFF', blu: '#26358C', bianco: '#FFFFFF', testo: '#141C49', tenue: '#4F5D86',
+  azzurro: '#2747B5', punto: '#4B86EA', casella: '#DFE9FB',
 }
-function IconaMeteo({ nome, size }: { nome: string, size: number }) {
-  const n = nome || 'cloud'
-  const senzaFill = ['wind', 'snowflake', 'tornado', 'hurricane']
-  const pieno = n.endsWith('.fill') || senzaFill.includes(n) ? n : n + '.fill'
-  const colore = /bolt/.test(n) ? 'systemPurple'
-    : /snow|sleet|hail|snowflake/.test(n) ? 'systemCyan'
-    : /rain|drizzle/.test(n) ? 'systemBlue'
-    : /cloud\.sun|sun\.haze|cloud\.moon/.test(n) ? 'systemOrange'
-    : /sun|sunrise|sunset/.test(n) ? 'systemYellow'
-    : /moon/.test(n) ? 'systemIndigo'
-    : 'systemGray'
-  return <Image systemName={pieno} font={size} symbolRenderingMode="hierarchical" foregroundStyle={colore} />
+// Fondo arrotondato: con modifiers() l'ordine è sicuro (prima il margine, poi la misura, poi il fondo)
+function fondo(colore: any, raggio: number, margine: any, misura?: any) {
+  const m = modifiers().padding(margine)
+  if (misura) m.frame(misura)
+  return m.background(<RoundedRectangle cornerRadius={raggio} fill={colore} />)
 }
-function titoloGiorno(o: number) {
+const LARGO: any = { maxWidth: 'infinity', alignment: 'leading' }
+const PIENO: any = { maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }
+
+const scarto = (t: number) => Math.round((inizioGiorno(new Date(t)).getTime() - mezzanotte.getTime()) / 86400000) // giorni da oggi
+const chi = (e: Ev) => `${e.id}|${e.inizio}` // un impegno che si ripete ha lo stesso id: serve anche l'inizio
+const nelGiorno = (e: Ev, o: number) => e.inizio < inizioGiorno(ora, o + 1).getTime() && (e.fine > inizioGiorno(ora, o).getTime() || e.inizio >= inizioGiorno(ora, o).getTime())
+function nomeGiorno(o: number) {
   const d = inizioGiorno(ora, o)
-  return o === 0 ? 'OGGI' : o === 1 ? 'DOMANI' : o === -1 ? 'IERI' : `${GIORNI[d.getDay()].toUpperCase()} ${d.getDate()}`
+  return o === 0 ? 'Oggi' : o === 1 ? 'Domani' : o === -1 ? 'Ieri' : `${GIORNI[d.getDay()]} ${d.getDate()}`
 }
-function TestaB({ m, vista }: { m: Meteo | null, vista: string }) {
-  return <VStack alignment="leading" spacing={0}>
-    <Link url={APRI_OROLOGIO}><DataPiccola lunga /></Link>
-    <HStack alignment="top" spacing={8}>
-      <Link url={APRI_OROLOGIO}><OraESecondi size={56} sec={16} /></Link>
-      <Spacer />
-      {/* tocco sul meteo = passa alla vista meteo (e ritorno) */}
-      {m ? <Button buttonStyle="plain" intent={CambiaVista({ vista: vista === 'meteo' ? 'cal' : 'meteo' })}>
-        <VStack alignment="trailing" spacing={1} padding={{ top: 8 }}>
-          <HStack spacing={6}>
-            <IconaMeteo nome={m.icona} size={24} />
-            <Text font={30} fontWeight="light" foregroundStyle={C.testo}>{`${m.temp}°`}</Text>
-          </HStack>
-          <Text font={12} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{m.testo || ' '}</Text>
-          <Text font={11} foregroundStyle={C.tenue} lineLimit={1}>{`↑${m.max}° ↓${m.min}°`}</Text>
-        </VStack>
-      </Button> : null}
+const giornoMese = (d: Date) => `${d.getDate()} ${MM[d.getMonth()].toLowerCase()}`
+const orario = (e: Ev) => e.tuttoIlGiorno ? 'tutto il giorno' : `${hhmm(new Date(e.inizio))}–${hhmm(new Date(e.fine))}`
+
+function OraNuova({ size, sec }: { size: number, sec: number }) {
+  return <Link url={APRI_OROLOGIO}>
+    <HStack spacing={2} alignment="lastTextBaseline">
+      {notte ? <Text font={size} fontWeight="bold" monospacedDigit foregroundStyle={N.testo} lineLimit={1}>{PREFISSO}</Text> : null}
+      <Ritaglio size={size} inizio colore={N.testo} peso="bold" />
+      <Ritaglio size={sec} inizio={false} colore={N.azzurro} peso="semibold" />
     </HStack>
-  </VStack>
+  </Link>
 }
-function ImpegniB({ inizio, sel, conta, lista, quantiDelGiorno, indice, larghezza }: { inizio: number, sel: number, conta: Record<number, number>, lista: Ev[], quantiDelGiorno: number, indice: number, larghezza: number }) {
-  const RIGA = 30, PER_PAGINA = 4
-  const cw = Math.floor((larghezza - 6 * 2) / 7)
-  const scelta = Math.min(indice, Math.max(0, lista.length - 1))
-  const inizioFin = Math.floor(scelta / PER_PAGINA) * PER_PAGINA
-  const finestra = lista.slice(inizioFin, inizioFin + PER_PAGINA)
-  const colore = (lista[scelta] && lista[scelta].colore) || C.rosso
-  const linea = <Rectangle fill={C.linea} frame={{ maxWidth: 'infinity', minHeight: 0.5, maxHeight: 0.5 }} />
-  return <VStack alignment="leading" spacing={0} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    {/* settimana: tocco su un giorno = i suoi impegni */}
-    <HStack spacing={2} padding={{ bottom: 4 }}>
-      {[0, 1, 2, 3, 4, 5, 6].map(k => {
-        const o = inizio + k, d = inizioGiorno(ora, o), su = o === sel, oggi = o === 0
-        const fg = su ? 'white' : (oggi ? C.rosso : C.testo)
-        return <Button buttonStyle="plain" intent={ScegliGiorno({ offset: o })}>
-          <ZStack frame={{ width: cw, height: 44 }}>
-            <RoundedRectangle fill={su ? C.rosso : 'clear'} cornerRadius={10} />
-            <VStack spacing={1}>
-              <Text font={10} fontWeight="semibold" foregroundStyle={su ? 'white' : C.tenue}>{G1[d.getDay()]}</Text>
-              <Text font={15} fontWeight="bold" foregroundStyle={fg}>{String(d.getDate())}</Text>
-              <Circle fill={conta[o] ? (su ? 'white' : 'systemBlue') : 'clear'} frame={{ width: 4, height: 4 }} />
-            </VStack>
-          </ZStack>
-        </Button>
-      })}
-    </HStack>
-    <Text font={11} fontWeight="bold" foregroundStyle={C.rosso} padding={{ bottom: 3 }}>
-      {`${titoloGiorno(sel)} · ${quantiDelGiorno ? quantiDelGiorno + (quantiDelGiorno === 1 ? ' impegno' : ' impegni') : 'libero'}`}
-    </Text>
-    {/* impegni del giorno scelto: tocco = apre l'impegno, ↑ ↓ scelgono quello per la campanella */}
-    {[0, 1, 2, 3].map(k => {
-      const r = finestra[k]
-      if (!r) return <VStack spacing={0} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-        {linea}
-        <HStack frame={{ maxWidth: 'infinity', minHeight: RIGA, maxHeight: RIGA, alignment: 'leading' }}>
-          {k === 0 && !lista.length ? <Text font={12} foregroundStyle={C.tenue}>Niente in programma</Text> : <Spacer />}
-        </HStack>
-      </VStack>
-      const su = inizioFin + k === scelta
-      const dopo = inizioFin + k >= quantiDelGiorno // impegno dei giorni seguenti
-      return <Link url={apriImpegno(r)}>
-        <VStack spacing={0} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-          {inizioFin + k === quantiDelGiorno ? <HStack padding={{ top: 2, bottom: 1 }}><Text font={10} fontWeight="bold" foregroundStyle={C.tenue}>POI</Text><Spacer /></HStack> : linea}
-          <HStack spacing={7} frame={{ maxWidth: 'infinity', minHeight: RIGA, maxHeight: RIGA, alignment: 'leading' }}>
-            <RoundedRectangle fill={su ? r.colore : 'systemGray3'} cornerRadius={1.5} frame={{ width: 3, height: RIGA - 8 }} />
-            <VStack alignment="leading" spacing={0} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-              <Text font={12} fontWeight={su ? 'bold' : 'medium'} foregroundStyle={dopo && !su ? C.tenue : C.testo} lineLimit={1}>{maiuscola(r.titolo)}</Text>
-              <Text font={10} fontWeight={su ? 'semibold' : 'regular'} foregroundStyle={su ? r.colore : C.tenue} lineLimit={1}>{quando(r)}</Text>
-            </VStack>
-          </HStack>
-        </VStack>
-      </Link>
-    })}
-    <Spacer />
-    <HStack spacing={7}>
-      <Pulsante icona="chevron.left" intent={CambiaSettimana({ delta: -1 })} size={22} />
-      <Pulsante icona="chevron.right" intent={CambiaSettimana({ delta: 1 })} size={22} />
-      <Spacer />
-      <Pulsante icona="chevron.up" intent={CambiaEvento({ delta: -1 })} size={22} />
-      <Segui size={22} e={lista[scelta] || null} />
-      <Pulsante icona="chevron.down" intent={CambiaEvento({ delta: 1 })} size={22} />
-      <Nuovo giorno={sel} size={22} />
-    </HStack>
-  </VStack>
-}
-function MeteoB({ m, larghezza, scelto }: { m: Meteo | null, larghezza: number, scelto: number }) {
-  if (!m) return <VStack frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
-    <Text font={12} foregroundStyle={C.tenue}>Meteo non disponibile: apri lo script (▶) per salvare la posizione</Text>
-    <Spacer />
-    <HStack><Spacer /><Pulsante icona="calendar" intent={CambiaVista({ vista: 'cal' })} size={24} /></HStack>
-  </VStack>
-  // giorno scelto: oggi = adesso + le prossime 5 ore; un altro giorno = 6 ore distribuite nella giornata
-  const sg = Math.max(0, Math.min(5, scelto || 0))
-  const dSg = inizioGiorno(ora, sg)
-  const tutteSg = (m.orarie || {})[chiave(dSg)] || []
-  const ore = sg === 0 ? (m.prossime || []).slice(0, 5)
-    : [6, 9, 12, 15, 18, 21].map(h => tutteSg.find(o => o.h === h)).filter(Boolean) as any[]
-  const pg = (sg === 0 ? (m.prossime || []) : tutteSg.filter(o => o.h >= 6)).find(o => precipitazione(o.cond) || (o.p || 0) >= 0.5)
-  const gSg = (m.giorni || []).find(x => x.k === chiave(dSg))
-  const titolo = sg === 0 ? 'Oggi' : sg === 1 ? 'Domani' : `${GIORNI[dSg.getDay()]} ${dSg.getDate()}`
-  const cw = Math.floor((larghezza - 4 * 5) / 6)
-  const giorni = [0, 1, 2, 3, 4, 5].map(o => {
-    const d = inizioGiorno(ora, o)
-    return { d, g: (m.giorni || []).find(x => x.k === chiave(d)) }
-  })
-  const colonna = (h: string, icona: string, t: number, p: number, forte: boolean) =>
-    <VStack spacing={2} frame={{ maxWidth: 'infinity' }}>
-      <Text font={13} fontWeight={forte ? 'bold' : 'regular'} foregroundStyle={C.testo}>{h}</Text>
-      <HStack frame={{ height: 28 }}><EmojiMeteo nome={icona} size={26} /></HStack>
-      <Text font={17} fontWeight={forte ? 'bold' : 'semibold'} foregroundStyle={C.testo}>{`${t}°`}</Text>
-      <Text font={11} fontWeight="semibold" foregroundStyle="systemBlue">{p >= 0.1 ? `${Math.round(p * 100)}%` : ' '}</Text>
+function Cima({ m, vista, forma }: { m: Meteo | null, vista: string, forma: string }) {
+  const medio = forma === 'medio', su = vista === 'meteo', col = su ? N.bianco : N.testo
+  return <HStack alignment={medio ? 'center' : 'top'} spacing={8}>
+    <VStack alignment="leading" spacing={0}>
+      {medio ? null : <Text font={12.5} fontWeight="semibold" foregroundStyle={N.tenue} lineLimit={1}>{`${GIORNI[ora.getDay()]} ${ora.getDate()} ${MESI[ora.getMonth()].toLowerCase()}`}</Text>}
+      <OraNuova size={medio ? 25 : forma === 'intera' ? 44 : 32} sec={medio ? 13 : 16} />
     </VStack>
-  return <VStack alignment="leading" spacing={8} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    {/* oggi, in evidenza: tocco = app Meteo */}
-    <Link url="weather://">
-      <ZStack frame={{ maxWidth: 'infinity' }}>
-        <RoundedRectangle fill={TINTA_BLU} cornerRadius={14} />
-        <VStack spacing={4} padding={{ top: 8, bottom: 8, horizontal: 6 }}>
-          <HStack padding={{ horizontal: 4 }}>
-            <Text font={12} fontWeight="bold" foregroundStyle={C.testo}>{sg === 0 || !gSg ? titolo : `${titolo} · ${gSg.max}° / ${gSg.min}°`}</Text>
-            <Spacer />
-            {pg ? <HStack spacing={3}>
-              <Image systemName="umbrella.fill" font={11} foregroundStyle="systemBlue" />
-              <Text font={11} fontWeight="semibold" foregroundStyle="systemBlue">{`${precipitazione(pg.cond) || 'pioggia'} dalle ${pg.h}`}</Text>
-            </HStack> : null}
-            <Pulsante icona="calendar" intent={CambiaVista({ vista: 'cal' })} size={22} chiaro />
-          </HStack>
-          <HStack spacing={0}>
-            {sg === 0 ? colonna('Ora', m.icona, m.temp, 0, true) : null}
-            {ore.length ? ore.map(o => colonna(String(o.h), o.icona, o.t, o.p || 0, false))
-              : <Text font={11} foregroundStyle={C.tenue}>Previsioni orarie non ancora disponibili</Text>}
+    {medio ? <Text font={12.5} fontWeight="semibold" foregroundStyle={N.tenue} lineLimit={1}>{`${GG[ora.getDay()]} ${giornoMese(ora)}`}</Text> : null}
+    <Spacer minLength={0} />
+    {m ? <Button buttonStyle="plain" intent={CambiaVista({ vista: su ? 'cal' : 'meteo' })}>
+      <HStack spacing={7} modifiers={fondo(su ? N.blu : N.riquadro, 15, medio ? { horizontal: 10, vertical: 3 } : { horizontal: 12, vertical: 6 })}>
+        <Text font={medio ? 16 : 24}>{emojiMeteo(m.icona)}</Text>
+        <VStack alignment="leading" spacing={0}>
+          <Text font={medio ? 15 : 20} fontWeight="bold" foregroundStyle={col} lineLimit={1}>{`${m.temp}°`}</Text>
+          {medio ? null : <Text font={11} foregroundStyle={su ? N.bianco : N.tenue} lineLimit={1}>{`max ${m.max}° min ${m.min}°`}</Text>}
+        </VStack>
+      </HStack>
+    </Button> : null}
+  </HStack>
+}
+// i sette giorni, con un puntino per ogni impegno (al massimo quattro)
+function Giorni({ da0, sel, conta }: { da0: number, sel: number, conta: Record<number, number> }) {
+  return <HStack spacing={5}>
+    {[0, 1, 2, 3, 4, 5, 6].map(k => {
+      const o = da0 + k, d = inizioGiorno(ora, o), su = o === sel
+      return <Button buttonStyle="plain" intent={ScegliGiorno({ offset: o })}>
+        <VStack spacing={1} modifiers={fondo(su ? N.blu : N.riquadro, 12, 0, { maxWidth: 'infinity', minHeight: 46, maxHeight: 46 })}>
+          <Text font={10.5} fontWeight="semibold" foregroundStyle={su ? N.bianco : N.tenue} lineLimit={1}>{GG[d.getDay()]}</Text>
+          <Text font={16} fontWeight="bold" foregroundStyle={su ? N.bianco : N.testo} lineLimit={1}>{String(d.getDate())}</Text>
+          <HStack spacing={2.5} frame={{ height: 5 }}>
+            {Array.from({ length: Math.min(4, conta[o] || 0) }, () => <Circle fill={su ? N.bianco : N.punto} frame={{ width: 5, height: 5 }} />)}
           </HStack>
         </VStack>
-      </ZStack>
-    </Link>
-    {/* oggi e i prossimi 5 giorni: tocco = le ore di quel giorno nella fascia sopra */}
+      </Button>
+    })}
+  </HStack>
+}
+type Campo = [string, string]
+function Campi({ campi, colore, tenue }: { campi: Campo[], colore: any, tenue: any }) {
+  return <HStack spacing={16}>
+    {campi.filter(c => c[1]).map(([e, v], i) => <VStack alignment="leading" spacing={0} layoutPriority={i === 0 ? 1 : 0}>
+      <Text font={11} foregroundStyle={tenue} lineLimit={1}>{e}</Text>
+      <Text font={13} fontWeight="bold" foregroundStyle={colore} lineLimit={1} minScaleFactor={0.75}>{v}</Text>
+    </VStack>)}
+    <Spacer minLength={0} />
+  </HStack>
+}
+function linkSegui(e: Ev) {
+  return `scripting://run_single/${encodeURIComponent(NOME_SCRIPT)}?azione=segui${e.id ? `&id=${encodeURIComponent(e.id)}&inizio=${e.inizio}` : ''}`
+}
+// riquadro blu: il prossimo impegno. Se è oggi il tempo che manca scorre da solo
+function EroeImpegno({ e }: { e: Ev }) {
+  const g = scarto(e.inizio), scorre = !e.tuttoIlGiorno && g === 0 && e.inizio > Date.now()
+  const sopra = scorre ? 'Prossimo impegno, tra' : e.inizio <= Date.now() ? (e.tuttoIlGiorno ? 'Oggi' : 'In corso adesso') : `Prossimo impegno, ${g === 0 ? 'oggi' : g === 1 ? 'domani' : `tra ${g} giorni`}`
+  return <VStack alignment="leading" spacing={2} modifiers={fondo(N.eroe, 18, { top: 10, bottom: 11, leading: 14, trailing: 14 }, LARGO)}>
     <HStack spacing={4}>
-      {giorni.map(({ d, g }, i) => {
-        const su = i === sg
-        return <Button buttonStyle="plain" intent={ScegliGiornoMeteo({ offset: i })}>
-          <ZStack frame={{ width: cw, height: 80 }}>
-            <RoundedRectangle fill={su ? TINTA_BLU : 'systemGray5'} cornerRadius={8} />
-            <VStack spacing={2}>
-              <Text font={11} fontWeight="bold" foregroundStyle={su ? 'systemBlue' : C.tenue}>{i === 0 ? 'Oggi' : GG[d.getDay()]}</Text>
-              <HStack frame={{ height: 24 }}><EmojiMeteo nome={g ? g.icona : 'cloud'} size={22} /></HStack>
-              <HStack spacing={2}>
-                <Text font={12} fontWeight="semibold" foregroundStyle={C.testo}>{g ? `${g.max}°` : '–'}</Text>
-                <Text font={11} foregroundStyle={C.tenue}>{g ? `${g.min}°` : ''}</Text>
-              </HStack>
-              <Text font={10} fontWeight="semibold" foregroundStyle="systemBlue">{g && (g.p || 0) >= 0.1 ? `${Math.round((g.p || 0) * 100)}%` : ' '}</Text>
-            </VStack>
-          </ZStack>
-        </Button>
-      })}
+      <Text font={12.5} fontWeight="semibold" foregroundStyle={N.bianco} lineLimit={1}>{sopra}</Text>
+      {scorre ? <DateLabel date={new Date(e.inizio)} style="relative" font={12.5} fontWeight="semibold" foregroundStyle={N.bianco} lineLimit={1} multilineTextAlignment="leading" /> : null}
+      <Spacer minLength={0} />
+    </HStack>
+    <Text font={18} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1} minScaleFactor={0.75}>{maiuscola(e.titolo)}</Text>
+    <HStack spacing={12} alignment="bottom" padding={{ top: 3 }}>
+      <Campi campi={[['Quando', `${g > 0 ? `${GG[new Date(e.inizio).getDay()]} ${new Date(e.inizio).getDate()}, ` : ''}${orario(e)}`], ['Dove', e.luogo]]} colore={N.bianco} tenue={N.bianco} />
+      {e.inizio > Date.now() ? <Link url={linkSegui(e)}>
+        <Text font={13} fontWeight="bold" foregroundStyle={N.blu} lineLimit={1} modifiers={fondo(N.bianco, 16, { horizontal: 14 }, { height: 32 })}>Segui</Text>
+      </Link> : null}
     </HStack>
   </VStack>
 }
-function GrandeB(p: { m: Meteo | null, vista: string, giornoMeteo: number, quantiDelGiorno: number, inizio: number, sel: number, conta: Record<number, number>, lista: Ev[], indice: number, larghezza: number }) {
-  return <VStack alignment="leading" spacing={6} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    <TestaB m={p.m} vista={p.vista} />
-    <Rectangle fill={C.linea} frame={{ maxWidth: 'infinity', minHeight: 1, maxHeight: 1 }} />
-    {p.vista === 'meteo' && p.m
-      ? <MeteoB m={p.m} larghezza={p.larghezza} scelto={p.giornoMeteo} />
-      : <ImpegniB inizio={p.inizio} sel={p.sel} conta={p.conta} lista={p.lista} quantiDelGiorno={p.quantiDelGiorno} indice={p.indice} larghezza={p.larghezza} />}
+// casella con l'ora; se l'impegno è di un altro giorno sotto c'è la data
+function Casella({ e, giorno, bassa }: { e: Ev, giorno: number, bassa: boolean }) {
+  const d = new Date(e.inizio), tutto = e.tuttoIlGiorno || scarto(e.inizio) < giorno, altro = scarto(e.inizio) > giorno
+  const sotto = bassa ? '' : tutto ? 'il giorno' : altro ? `${GG[d.getDay()].toLowerCase()} ${d.getDate()}` : ''
+  return <VStack spacing={0} modifiers={fondo(N.casella, bassa ? 7 : 10, 0, { width: 48, height: bassa ? 21 : 34 })}>
+    <Text font={bassa ? 12 : 14} fontWeight="bold" foregroundStyle={N.blu} monospacedDigit lineLimit={1}>{tutto ? 'Tutto' : hhmm(d)}</Text>
+    {sotto ? <Text font={10} fontWeight="medium" foregroundStyle={N.blu} lineLimit={1}>{sotto}</Text> : null}
+  </VStack>
+}
+function Pillola({ testo }: { testo: string }) {
+  return <Text font={12.5} fontWeight="bold" foregroundStyle={N.blu} lineLimit={1} modifiers={fondo(N.casella, 15, { horizontal: 13 }, { height: 29 })}>{testo}</Text>
+}
+// un impegno: tocco = si apre il dettaglio e gli altri si stringono al solo titolo
+function CartaImpegno({ e, giorno, aperto, stretto }: { e: Ev, giorno: number, aperto: boolean, stretto: boolean }) {
+  const g = scarto(e.inizio)
+  if (aperto) return <VStack alignment="leading" spacing={6} modifiers={fondo(N.riquadro, 15, { top: 7, bottom: 9, leading: 6, trailing: 12 }, LARGO)}>
+    <Button buttonStyle="plain" intent={ApriRiquadro({ quale: chi(e) })}>
+      <HStack spacing={10} alignment="top" contentShape="rect" frame={LARGO}>
+        <Casella e={e} giorno={giorno} bassa={false} />
+        <VStack alignment="leading" spacing={3} frame={LARGO}>
+          <Text font={13.5} fontWeight="semibold" foregroundStyle={N.testo} lineLimit={2}>{maiuscola(e.titolo)}</Text>
+          <Campi campi={[['Quando', `${nomeGiorno(g)}, ${orario(e)}`], ['Dove', e.luogo]]} colore={N.testo} tenue={N.tenue} />
+        </VStack>
+      </HStack>
+    </Button>
+    <HStack spacing={7} padding={{ leading: 58 }}>
+      {e.inizio > Date.now() ? <Link url={linkSegui(e)}><Pillola testo="Segui" /></Link> : null}
+      <Link url={apriImpegno(e)}><Pillola testo="Apri scheda" /></Link>
+      <Spacer minLength={0} />
+    </HStack>
+  </VStack>
+  const h = stretto ? 27 : 45
+  const sotto = [e.tuttoIlGiorno ? (g > giorno ? nomeGiorno(g) : '') : `fino alle ${hhmm(new Date(e.fine))}`, e.luogo].filter(Boolean).join(', ') || nomeGiorno(g)
+  return <Button buttonStyle="plain" intent={ApriRiquadro({ quale: chi(e) })}>
+    <HStack spacing={10} modifiers={fondo(N.riquadro, stretto ? 11 : 15, { leading: 6, trailing: 12 }, { maxWidth: 'infinity', minHeight: h, maxHeight: h, alignment: 'leading' })}>
+      <Casella e={e} giorno={giorno} bassa={stretto} />
+      <VStack alignment="leading" spacing={1} frame={LARGO}>
+        <Text font={13.5} fontWeight="semibold" foregroundStyle={N.testo} lineLimit={1}>{maiuscola(e.titolo)}</Text>
+        {stretto ? null : <Text font={11.5} foregroundStyle={N.tenue} lineLimit={1}>{sotto}</Text>}
+      </VStack>
+    </HStack>
+  </Button>
+}
+function Vuoto({ testo }: { testo: string }) {
+  return <HStack modifiers={fondo(N.riquadro, 15, { horizontal: 14 }, { maxWidth: 'infinity', minHeight: 45, maxHeight: 45, alignment: 'leading' })}>
+    <Text font={13.5} fontWeight="semibold" foregroundStyle={N.testo} lineLimit={1}>{testo}</Text><Spacer minLength={0} />
+  </HStack>
+}
+// fascia blu con le ore: oggi = adesso e le prossime cinque, un altro giorno = sei ore della giornata
+function OreMeteo({ m, sg, titolo = true }: { m: Meteo, sg: number, titolo?: boolean }) {
+  const d = inizioGiorno(ora, sg), tutte = (m.orarie || {})[chiave(d)] || [], g = (m.giorni || []).find(x => x.k === chiave(d))
+  const ore: any[] = sg === 0 ? [{ h: 'Ora', t: m.temp, icona: m.icona, p: 0 }, ...(m.prossime || []).slice(0, 5)]
+    : [6, 9, 12, 15, 18, 21].map(h => tutte.find(o => o.h === h)).filter(Boolean)
+  const pg = (sg === 0 ? (m.prossime || []) : tutte.filter(o => o.h >= 6)).find(o => precipitazione(o.cond) || (o.p || 0) >= 0.5)
+  return <VStack alignment="leading" spacing={titolo ? 7 : 0} modifiers={fondo(N.eroe, 18, { vertical: titolo ? 10 : 8, horizontal: 12 }, LARGO)}>
+    {titolo ? <HStack spacing={6}>
+      <Text font={13} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1}>{sg === 0 ? ['Oggi', m.testo.toLowerCase()].filter(Boolean).join(', ') : `${nomeGiorno(sg)}${g ? `, max ${g.max}° min ${g.min}°` : ''}`}</Text>
+      <Spacer minLength={0} />
+      {pg ? <Text font={12} fontWeight="semibold" foregroundStyle={N.bianco} lineLimit={1}>{`${precipitazione(pg.cond) || 'pioggia'} dalle ${pg.h}`}</Text> : null}
+    </HStack> : null}
+    {ore.length ? <HStack spacing={0}>
+      {ore.map(o => <VStack spacing={2} frame={{ maxWidth: 'infinity' }}>
+        <Text font={12} foregroundStyle={N.bianco} lineLimit={1}>{String(o.h)}</Text>
+        <Text font={22}>{emojiMeteo(o.icona)}</Text>
+        <Text font={15} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1}>{`${o.t}°`}</Text>
+        {titolo ? <Text font={11} foregroundStyle={N.bianco} lineLimit={1}>{(o.p || 0) >= 0.1 ? `${Math.round(o.p * 100)}%` : ' '}</Text> : null}
+      </VStack>)}
+    </HStack> : <Text font={12} foregroundStyle={N.bianco}>Previsioni orarie non ancora disponibili</Text>}
+  </VStack>
+}
+function MeteoNuovo({ m, sg, intera }: { m: Meteo, sg: number, intera: boolean }) {
+  const h = intera ? 42 : 29
+  return <VStack alignment="leading" spacing={9} frame={LARGO}>
+    <OreMeteo m={m} sg={sg} />
+    <VStack spacing={intera ? 6 : 4}>
+      {(intera ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3]).map(o => {
+        const d = inizioGiorno(ora, o), g = (m.giorni || []).find(x => x.k === chiave(d)), su = o === sg, p = g ? g.p || 0 : 0
+        const col = su ? N.bianco : N.testo, ten = su ? N.bianco : N.tenue
+        return <Button buttonStyle="plain" intent={ScegliGiornoMeteo({ offset: o })}>
+          <HStack spacing={10} modifiers={fondo(su ? N.blu : N.riquadro, intera ? 15 : 11, { horizontal: 13 }, { maxWidth: 'infinity', minHeight: h, maxHeight: h })}>
+            <Text font={13} fontWeight="semibold" foregroundStyle={col} lineLimit={1} frame={{ width: 66, alignment: 'leading' }}>{o < 2 ? nomeGiorno(o) : `${GG[d.getDay()]} ${d.getDate()}`}</Text>
+            <Text font={intera ? 20 : 16}>{g ? emojiMeteo(g.icona) : ' '}</Text>
+            <Text font={12} foregroundStyle={su ? N.bianco : N.azzurro} lineLimit={1}>{g && p >= 0.1 ? `${/snow|sleet/.test(g.icona) ? 'neve' : 'pioggia'} ${Math.round(p * 100)}%` : ''}</Text>
+            <Spacer minLength={0} />
+            <Text font={13.5} fontWeight="bold" foregroundStyle={col} lineLimit={1}>{g ? `${g.max}°` : '–'}</Text>
+            <Text font={13} foregroundStyle={ten} lineLimit={1}>{g ? `${g.min}°` : ''}</Text>
+          </HStack>
+        </Button>
+      })}
+    </VStack>
+  </VStack>
+}
+function Freccia({ delta }: { delta: number }) {
+  return <Button buttonStyle="plain" intent={CambiaSettimana({ delta })}>
+    <Image systemName={delta < 0 ? 'chevron.left' : 'chevron.right'} font={12} fontWeight="bold" foregroundStyle={N.azzurro} modifiers={fondo(N.riquadro, 14, 0, { width: 38, height: 28 })} />
+  </Button>
+}
+
+type PN = { m: Meteo | null, vista: string, sg: number, vicini: Ev[], aperto: string }
+// medio: i prossimi due impegni; quello aperto prende tutto lo spazio
+function MedioNuovo({ m, vista, vicini, aperto }: PN) {
+  const vis = vicini.slice(0, 2), a = vis.find(e => chi(e) === aperto)
+  return <VStack alignment="leading" spacing={7} frame={PIENO}>
+    <Cima m={m} vista={vista} forma="medio" />
+    {vista === 'meteo' && m ? <OreMeteo m={m} sg={0} titolo={false} />
+      : a ? <CartaImpegno e={a} giorno={0} aperto stretto={false} />
+      : vis.length ? vis.map(e => <CartaImpegno e={e} giorno={0} aperto={false} stretto={false} />)
+      : <Vuoto testo="Nessun impegno in vista" />}
+    <Spacer minLength={0} />
+  </VStack>
+}
+function GrandeNuovo({ m, vista, sg, vicini, aperto, tutti, da0, sel, intera }: PN & { tutti: Ev[], da0: number, sel: number, intera: boolean }) {
+  const cima = <Cima m={m} vista={vista} forma={intera ? 'intera' : 'grande'} />
+  if (vista === 'meteo' && m) return <VStack alignment="leading" spacing={9} frame={PIENO}>
+    {cima}<MeteoNuovo m={m} sg={Math.max(0, Math.min(intera ? 5 : 3, sg))} intera={intera} /><Spacer minLength={0} />
+  </VStack>
+  const conta: Record<number, number> = {}
+  for (let o = da0; o < da0 + 7; o++) conta[o] = tutti.filter(e => nelGiorno(e, o)).length
+  // riquadro blu solo su oggi: il primo impegno con un orario di oggi, altrimenti il primo in arrivo
+  const eroe = intera && sel === 0 ? vicini.find(e => !e.tuttoIlGiorno && nelGiorno(e, 0)) || vicini.find(e => e.inizio > Date.now()) || vicini[0] || null : null
+  const diverso = (e: Ev) => !eroe || chi(e) !== chi(eroe)
+  const per = intera ? (eroe ? 4 : 5) : 3
+  const delGiorno = tutti.filter(e => nelGiorno(e, sel) && (sel !== 0 || e.fine > Date.now()) && diverso(e)) // oggi: solo quelli non ancora finiti
+  const mio = delGiorno.slice(0, per)
+  const dopo = inizioGiorno(ora, sel + 1).getTime()
+  const poi = vicini.filter(e => e.inizio >= dopo && diverso(e)).slice(0, per - mio.length)
+  const stretti = [...mio, ...poi].some(e => chi(e) === aperto)
+  const titolo = (t: string) => intera ? <Text font={12.5} fontWeight="semibold" foregroundStyle={N.azzurro} lineLimit={1}>{t}</Text> : null
+  const gruppo = (t: string, l: Ev[]) => <VStack alignment="leading" spacing={6} frame={LARGO}>
+    {titolo(t)}
+    {l.map(e => <CartaImpegno e={e} giorno={sel} aperto={chi(e) === aperto} stretto={stretti} />)}
+  </VStack>
+  const altri = delGiorno.length - mio.length
+  const oggiEroe = !!eroe && nelGiorno(eroe, 0)
+  return <VStack alignment="leading" spacing={8} frame={PIENO}>
+    {cima}
+    <Giorni da0={da0} sel={sel} conta={conta} />
+    {eroe ? <EroeImpegno e={eroe} /> : null}
+    {mio.length ? gruppo((oggiEroe ? 'Poi, oggi' : nomeGiorno(sel)) + (altri ? `, e altri ${altri}` : ''), mio) : oggiEroe ? null : <Vuoto testo={`${nomeGiorno(sel)}: niente${sel === 0 && tutti.some(e => nelGiorno(e, 0)) ? ' altro' : ''} in programma`} />}
+    {poi.length ? gruppo('Nei prossimi giorni', poi) : null}
+    <Spacer minLength={0} />
+    <HStack spacing={8}>
+      <Freccia delta={-1} /><Freccia delta={1} />
+      <Text font={12} foregroundStyle={N.tenue} lineLimit={1}>{`${giornoMese(inizioGiorno(ora, da0))} – ${giornoMese(inizioGiorno(ora, da0 + 6))}`}</Text>
+      <Spacer minLength={0} />
+      <Link url={`scripting://run/${encodeURIComponent(NOME_SCRIPT)}?azione=nuovo&giorno=${sel}`}>
+        <Text font={12.5} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1} modifiers={fondo(N.blu, 14, { horizontal: 13 }, { height: 28 })}>+ Nuovo</Text>
+      </Link>
+    </HStack>
   </VStack>
 }
 
@@ -458,74 +526,6 @@ function GrandeA({ m, lista, indice }: { m: Meteo | null, lista: Ev[], indice: n
       <Pulsante icona="chevron.down" intent={CambiaEvento({ delta: 1 })} size={22} />
     </HStack>
   </VStack>
-}
-function ContoAllaRovescia({ m, lista, indice }: { m: Meteo | null, lista: Ev[], indice: number }) {
-  // Lista dei prossimi impegni: ne mostra 3, e la finestra segue quello scelto con le frecce
-  const RIGA = 32
-  const sel = Math.min(indice, Math.max(0, lista.length - 1))
-  const inizioFin = Math.floor(sel / 3) * 3 // pagine da 3: superato il terzo si gira pagina
-  const finestra = lista.slice(inizioFin, inizioFin + 3)
-  return <HStack spacing={12} frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
-    <VStack alignment="leading" spacing={0} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-      <Link url={APRI_OROLOGIO}>
-        <VStack alignment="leading" spacing={0}>
-          <DataPiccola lunga={false} />
-          <OraESecondi size={46} sec={18} />
-        </VStack>
-      </Link>
-      <Spacer />
-      {m ? <Link url="weather://"><HStack spacing={8} alignment="bottom">
-        {/* adesso: temperatura, condizione scritta, max/min */}
-        <VStack alignment="leading" spacing={0}>
-          <Text font={24} fontWeight="light" foregroundStyle={C.testo}>{`${m.temp}°`}</Text>
-          <Text font={10} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{m.testo || ' '}</Text>
-          <Text font={9} foregroundStyle={C.tenue} lineLimit={1}>{`↑${m.max}° ↓${m.min}°`}</Text>
-        </VStack>
-        {/* prossime 3 ore: icona a colori e, se piove, la parola in azzurro */}
-        <HStack spacing={4} alignment="top">
-          {(m.prossime || []).slice(0, 3).map(o => <VStack spacing={1} frame={{ width: 26 }}>
-            <Text font={9} foregroundStyle={C.tenue}>{String(o.h)}</Text>
-            <Image systemName={o.icona} font={13} symbolRenderingMode="multicolor" foregroundStyle={C.tenue} frame={{ height: 16 }} />
-            <Text font={10} fontWeight="semibold" foregroundStyle={C.testo}>{`${o.t}°`}</Text>
-            <Text font={7} fontWeight="semibold" foregroundStyle="systemBlue" lineLimit={1} minScaleFactor={0.7}>{precipitazione(o.cond) || ' '}</Text>
-          </VStack>)}
-        </HStack>
-      </HStack></Link> : null}
-    </VStack>
-    {/* impegni senza riquadro: "PROSSIMI", righe divise da linee sottili, tasti piccoli in basso a destra */}
-    <VStack alignment="leading" spacing={0} frame={{ width: 150, maxHeight: 'infinity', alignment: 'topLeading' }}>
-      <Text font={10} fontWeight="bold" foregroundStyle={(lista[sel] && lista[sel].colore) || C.rosso} padding={{ bottom: 3 }}>PROSSIMI</Text>
-      {[0, 1, 2].map(k => {
-        const r = finestra[k]
-        if (!r) return <VStack spacing={0} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-          <Rectangle fill={C.linea} frame={{ maxWidth: 'infinity', minHeight: 0.5, maxHeight: 0.5 }} />
-          <HStack frame={{ maxWidth: 'infinity', minHeight: RIGA, maxHeight: RIGA, alignment: 'leading' }}>
-            {k === 0 && !lista.length ? <Text font={11} foregroundStyle={C.tenue}>Niente in vista</Text> : <Spacer />}
-          </HStack>
-        </VStack>
-        const scelto = inizioFin + k === sel
-        return <Link url={apriImpegno(r)}>
-          <VStack spacing={0} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-            <Rectangle fill={C.linea} frame={{ maxWidth: 'infinity', minHeight: 0.5, maxHeight: 0.5 }} />
-            <HStack spacing={6} frame={{ maxWidth: 'infinity', minHeight: RIGA, maxHeight: RIGA, alignment: 'leading' }}>
-              <RoundedRectangle fill={scelto ? r.colore : 'systemGray3'} cornerRadius={1.5} frame={{ width: 3, height: RIGA - 8 }} />
-              <VStack alignment="leading" spacing={0} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-                <Text font={11} fontWeight={scelto ? 'bold' : 'medium'} foregroundStyle={C.testo} lineLimit={1}>{maiuscola(r.titolo)}</Text>
-                <Text font={9} fontWeight={scelto ? 'semibold' : 'regular'} foregroundStyle={scelto ? r.colore : C.tenue} lineLimit={1}>{quando(r)}</Text>
-              </VStack>
-            </HStack>
-          </VStack>
-        </Link>
-      })}
-      <Spacer />
-      <HStack spacing={6}>
-        <Spacer />
-        <Pulsante icona="chevron.up" intent={CambiaEvento({ delta: -1 })} size={20} />
-        <Segui size={20} e={lista[sel] || null} />
-        <Pulsante icona="chevron.down" intent={CambiaEvento({ delta: 1 })} size={20} />
-      </HStack>
-    </VStack>
-  </HStack>
 }
 
 // ---------- 3. Striscia della giornata (media) ----------
@@ -743,9 +743,9 @@ async function disegna() {
   const L = w - 32
   const st = leggiStato()
   const p = parseInt(String(Widget.parameter || '').replace(/["'\s]/g, ''), 10)
-  const layout = fam === 'systemLarge' || fam === 'systemExtraLarge'
-    ? (p === 4 || p === 5 || p === 6 ? p : 7) // 7 = grande "B" (predefinito), 6 = il vecchio grande "A"
-    : fam === 'systemMedium' ? ([1, 2, 3].includes(p) ? p : 2) : 0
+  const intera = /ExtraLarge/i.test(fam || '') // pagina intera
+  const layout = intera ? 7 : fam === 'systemLarge' ? (p === 4 || p === 5 || p === 6 ? p : 7) // 7 = grafica 2.0 (predefinita)
+    : fam === 'systemMedium' ? (p === 1 || p === 3 ? p : 2) : 0 // 2 = grafica 2.0 (predefinita)
 
   // Si aggiorna ogni 15 minuti, all'una (l'iPhone torna a scrivere l'ora), alle 10:00 (l'ora passa da 1 a 2 cifre) e a mezzanotte
   const tra15 = new Date(Date.now() + 15 * 60 * 1000)
@@ -753,8 +753,9 @@ async function disegna() {
   const dieciMin = new Date(mezzanotte); dieciMin.setMinutes(10) // alle 00:10 i minuti passano da 1 a 2 cifre
   const dieci = new Date(mezzanotte); dieci.setHours(10)
   const domani = inizioGiorno(ora, 1)
+  const ricaricaA = (extra: number[]) => ({ policy: 'after', date: new Date(Math.min(prossimaRicarica.getTime(), ...extra.filter(t => t > Date.now() + 60000))) } as any)
   const prossimaRicarica = [tra15, domani, ...(ora < dieciMin ? [dieciMin] : []), ...(ora < una ? [una] : []), ...(ora < dieci ? [dieci] : [])].sort((x, y) => x.getTime() - y.getTime())[0]
-  const ricarica = { policy: 'after', date: prossimaRicarica } as any
+  let ricarica = ricaricaA([])
 
   if (fam === 'accessoryRectangular' || fam === 'accessoryInline') {
     const [prossimo] = await prossimi(1)
@@ -770,12 +771,13 @@ async function disegna() {
   // le frecce scorrono fino a 30 impegni nei prossimi 60 giorni
   const [m, vicini] = await Promise.all([meteo(), prossimi(30, 60)])
   salvaQuanti(vicini.length)
+  ricarica = ricaricaA(vicini.slice(0, 3).flatMap(e => [e.inizio, e.fine])) // si ridisegna anche quando un impegno inizia o finisce
   const prossimo = vicini[0] || null
   let corpo: any
 
   if (layout === 0) corpo = <Piccolo prossimo={prossimo} m={m} />
   else if (layout === 1) corpo = <OraGigante m={m} prossimo={prossimo} />
-  else if (layout === 2) corpo = <ContoAllaRovescia m={m} lista={vicini} indice={st.evento} />
+  else if (layout === 2) corpo = <MedioNuovo m={m} vista={st.vista || 'cal'} sg={0} vicini={vicini} aperto={st.aperto || ''} />
   else if (layout === 3) {
     const l = await eventiTra(inizioGiorno(ora, st.giorno), inizioGiorno(ora, st.giorno + 1))
     corpo = <Striscia m={m} lista={l || []} giorno={st.giorno} larghezza={L} />
@@ -789,18 +791,7 @@ async function disegna() {
     const da0 = (st.sett || 0) * 7
     const sel = st.sel >= da0 && st.sel < da0 + 7 ? st.sel : da0
     const tutti = await eventiTra(inizioGiorno(ora, da0), inizioGiorno(ora, da0 + 7)) || []
-    const conta: Record<number, number> = {}
-    for (const e of tutti) {
-      const o = Math.round((inizioGiorno(new Date(e.inizio)).getTime() - mezzanotte.getTime()) / 86400000)
-      conta[o] = (conta[o] || 0) + 1
-    }
-    const da = inizioGiorno(ora, sel).getTime(), a = inizioGiorno(ora, sel + 1).getTime()
-    const delGiorno = tutti.filter(e => e.inizio >= da && e.inizio < a)
-    // se il giorno ha pochi impegni, sotto si mostrano i prossimi dei giorni seguenti
-    const dopo = delGiorno.length < 4 ? vicini.filter(e => e.inizio >= a).slice(0, 4 - delGiorno.length) : []
-    const lista = [...delGiorno, ...dopo]
-    salvaQuanti(lista.length) // le frecce ↑ ↓ si fermano all'ultimo impegno
-    corpo = <GrandeB m={m} vista={st.vista || 'cal'} giornoMeteo={st.giornoMeteo || 0} quantiDelGiorno={delGiorno.length} inizio={da0} sel={sel} conta={conta} lista={lista} indice={st.evento} larghezza={L} />
+    corpo = <GrandeNuovo m={m} vista={st.vista || 'cal'} sg={st.giornoMeteo || 0} vicini={vicini} aperto={st.aperto || ''} tutti={tutti} da0={da0} sel={sel} intera={intera} />
   } else {
     const tutti = await eventiTra(inizioGiorno(ora, -2), inizioGiorno(ora, 5)) || []
     const giorni: Record<number, number> = {}
@@ -812,9 +803,10 @@ async function disegna() {
     corpo = <Settimana m={m} giorni={giorni} sel={st.sel} lista={tutti.filter(e => e.inizio >= da && e.inizio < a)} larghezza={L} />
   }
 
+  const nuova = layout === 2 || layout === 7
   Widget.present(
-    <VStack widgetBackground={{ light: '#FFFFFF', dark: '#1C1C1E' }} widgetURL={layout === 2 || layout === 6 || layout === 7 ? APRI_OROLOGIO : 'calshow://'} frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
-      <VStack padding={16} frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
+    <VStack widgetBackground={nuova ? N.sfondo : { light: '#FFFFFF', dark: '#1C1C1E' }} widgetURL={layout === 6 ? APRI_OROLOGIO : 'calshow://'} frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
+      <VStack padding={nuova ? 14 : 16} frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
         {corpo}
       </VStack>
     </VStack>,

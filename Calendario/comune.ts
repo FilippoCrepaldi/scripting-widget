@@ -20,7 +20,7 @@ export function chiave(d: Date) { return `${d.getFullYear()}-${d.getMonth() + 1}
 export function hhmm(d: Date) { return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 
 // ---------- stato dei pulsanti (giorno scelto, impegno scelto, vista) ----------
-export type Stato = { data: string, giorno: number, evento: number, sel: number, sett?: number, vista?: string, giornoMeteo?: number } // sett = settimana mostrata (0 = da oggi), vista = 'cal' o 'meteo' (widget grande B)
+export type Stato = { data: string, giorno: number, evento: number, sel: number, sett?: number, vista?: string, giornoMeteo?: number, aperto?: string } // sett = settimana mostrata (0 = da oggi), vista = 'cal' o 'meteo', aperto = impegno aperto nel widget (id|inizio)
 // Lo stato sta nello spazio condiviso di Scripting e come testo: così il pulsante del widget (che gira a parte)
 // e il widget leggono sicuramente lo stesso valore.
 const CHIAVE_STATO = 'calendario-stato'

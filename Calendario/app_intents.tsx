@@ -38,6 +38,7 @@ export const ScegliGiorno = AppIntentManager.register({
     const s = leggiStato()
     s.sel = offset
     s.evento = 0 // nel giorno nuovo si parte dal primo impegno
+    s.aperto = ''
     salvaStato(s)
     await pausa(500)
     Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
@@ -68,7 +69,7 @@ export const AggiornaTutto = AppIntentManager.register({
   },
 })
 
-// ‹ › del widget grande B: settimana precedente o successiva
+// ‹ ›: settimana precedente o successiva
 export const CambiaSettimana = AppIntentManager.register({
   name: 'CambiaSettimana',
   protocol: AppIntentProtocol.AppIntent,
@@ -77,32 +78,48 @@ export const CambiaSettimana = AppIntentManager.register({
     s.sett = Math.max(-4, Math.min(8, (s.sett || 0) + delta))
     s.sel = s.sett * 7 // si sceglie il primo giorno della settimana mostrata
     s.evento = 0
+    s.aperto = ''
     salvaStato(s)
     await pausa(500)
     Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
   },
 })
 
-// Tocco sul meteo del widget grande B: passa dagli impegni al meteo e ritorno
+// Tocco sul meteo: passa dagli impegni al meteo e ritorno
 export const CambiaVista = AppIntentManager.register({
   name: 'CambiaVista',
   protocol: AppIntentProtocol.AppIntent,
   perform: async ({ vista }: { vista: string }) => {
     const s = leggiStato()
     s.vista = vista === 'meteo' ? 'meteo' : 'cal'
+    s.giornoMeteo = 0
+    s.aperto = ''
     salvaStato(s)
     await pausa(500)
     Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
   },
 })
 
-// Vista meteo del widget grande B: tocco su un giorno = le sue ore
+// Vista meteo: tocco su un giorno = le sue ore
 export const ScegliGiornoMeteo = AppIntentManager.register({
   name: 'ScegliGiornoMeteo',
   protocol: AppIntentProtocol.AppIntent,
   perform: async ({ offset }: { offset: number }) => {
     const s = leggiStato()
     s.giornoMeteo = offset
+    salvaStato(s)
+    await pausa(500)
+    Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
+  },
+})
+
+// Tocco su un impegno: apre il suo dettaglio dentro il widget, se lo ritocchi si chiude
+export const ApriRiquadro = AppIntentManager.register({
+  name: 'ApriRiquadro',
+  protocol: AppIntentProtocol.AppIntent,
+  perform: async ({ quale }: { quale: string }) => {
+    const s = leggiStato()
+    s.aperto = s.aperto === quale ? '' : quale
     salvaStato(s)
     await pausa(500)
     Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }

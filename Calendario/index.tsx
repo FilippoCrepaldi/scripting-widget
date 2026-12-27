@@ -70,8 +70,8 @@ async function main() {
   Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
 
   try {
-    await Widget.preview({ family: 'systemMedium', parameters: { options: { 'Medio 2': JSON.stringify('2'), 'Medio 1': JSON.stringify('1'), 'Medio 3': JSON.stringify('3') }, default: 'Medio 2' } })
-    await Widget.preview({ family: 'systemLarge', parameters: { options: { 'Grande 6': JSON.stringify('6'), 'Grande 4': JSON.stringify('4'), 'Grande 5': JSON.stringify('5') }, default: 'Grande 6' } })
+    await Widget.preview({ family: 'systemMedium', parameters: { options: { 'Medio nuovo': JSON.stringify('2'), 'Medio 1': JSON.stringify('1'), 'Medio 3': JSON.stringify('3') }, default: 'Medio nuovo' } })
+    await Widget.preview({ family: 'systemLarge', parameters: { options: { 'Grande nuovo': JSON.stringify('7'), 'Grande 4': JSON.stringify('4'), 'Grande 5': JSON.stringify('5'), 'Grande 6': JSON.stringify('6') }, default: 'Grande nuovo' } })
   } catch (e) {
     await Dialog.alert({ title: 'Anteprima non riuscita', message: String(e) })
   }
