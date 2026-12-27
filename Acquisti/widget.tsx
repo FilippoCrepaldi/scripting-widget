@@ -10,19 +10,17 @@ import {
   type Dati, type DatiContainer, type DatiScorte, type Arrivo, type Pagina, type Scheda, type Dash, type Articolo, type Consegna,
 } from './comune'
 
-// Colori della Dashboard: chiaro oppure scuro, li sceglie l'iPhone
-const due = (light: any, dark: any): any => ({ light, dark })
+// Colori della Dashboard, sempre chiari anche con l'iPhone in modalità scura (scelta di Filippo)
 const sfuma = (colors: string[], startPoint = 'topLeading', endPoint = 'bottomTrailing') => gradient('linear', { colors, startPoint, endPoint } as any)
 const C: any = {
-  sfondo: due(sfuma(['#BBD7F8', '#F0F6FF', '#DCE7FC'], 'topTrailing', 'bottomLeading'), sfuma(['#17325F', '#0A1830', '#0A1830'], 'topTrailing', 'bottomLeading')),
-  eroe: due(sfuma(['#26358C', '#3152B8', '#4F83D2']), sfuma(['#2B459C', '#3465B8', '#4484C4'])), // riquadro blu: il testo sopra e' sempre bianco
-  riquadro: due('#FFFFFF', '#1C3157'), binario: due('#C9D9F4', '#0B1633'),
-  sel: due('#26358C', '#D9F2FF'), selTesto: due('#FFFFFF', '#10203F'),
-  testo: due('#141C49', '#F4F8FF'), tenue: due('#4F5D86', '#B3C3DA'), linea: due('#DBE5F6', '#304A78'),
-  azzurro: due('#2747B5', '#8FDCFF'), barra: due('#4B86EA', '#8FDCFF'), barra2: due('#B9CDF0', '#48659B'),
-  ko: due('#D8382E', '#FF9D94'), koSu: due('#FFFFFF', '#3A0B07'), rossoTesto: due('#B3281F', '#FF9D94'),
-  wa: due('#FFD06A', '#FFD07A'), waSu: '#3F2B00', ambra: due('#855300', '#FFD07A'), scad: '#F0A51F',
-  ok: due('#DFE9FB', '#2D4777'), okSu: due('#26358C', '#D9F2FF'), verde: due('#086A4A', '#6FF0BD'),
+  sfondo: sfuma(['#BBD7F8', '#F0F6FF', '#DCE7FC'], 'topTrailing', 'bottomLeading'),
+  eroe: sfuma(['#26358C', '#3152B8', '#4F83D2']), // riquadro blu: il testo sopra e' sempre bianco
+  riquadro: '#FFFFFF', binario: '#C9D9F4', sel: '#26358C', selTesto: '#FFFFFF',
+  testo: '#141C49', tenue: '#4F5D86', linea: '#DBE5F6',
+  azzurro: '#2747B5', barra: '#4B86EA', barra2: '#B9CDF0',
+  ko: '#D8382E', koSu: '#FFFFFF', rossoTesto: '#B3281F',
+  wa: '#FFD06A', waSu: '#3F2B00', ambra: '#855300', scad: '#F0A51F',
+  ok: '#DFE9FB', okSu: '#26358C', verde: '#086A4A',
 }
 
 // Fondo arrotondato: con modifiers() l'ordine è sicuro (prima il margine, poi la misura, poi il fondo)
@@ -466,20 +464,46 @@ function CartaArticolo({ a }: { a: Articolo }) {
       nome={a.n} campi={[['Finisce', quandoFinisce(a)], ['In casa', inCasa(a)]]} destra={a.k === 's' || a.k === 'a' ? verbo(a) : undefined} />
   </Button>
 }
-// colonne: mesi passati pieni, mesi a budget più chiari
-const breve = (n: number) => n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace('.', ',').replace(',0', '')}k` : String(n)
-function Colonne({ storico, budget, dal, alto }: { storico: number[], budget: number[], dal?: string, alto: number }) {
-  const v = [...storico, ...budget], max = Math.max(1, ...v), m0 = pd(dal || new Date().toISOString()).getMonth() - storico.length + 1
-  return <HStack spacing={4} alignment="bottom" frame={{ maxWidth: 'infinity', minHeight: alto + 32, maxHeight: alto + 32 }}>
-    {v.map((x, i) => <VStack spacing={3} frame={{ maxWidth: 'infinity' }}>
-      <Text font={10} fontWeight="medium" foregroundStyle={i < storico.length ? C.testo : C.tenue} lineLimit={1} minScaleFactor={0.7} monospacedDigit>{breve(x)}</Text>
-      <RoundedRectangle cornerRadius={4} fill={i < storico.length ? C.barra : C.barra2} frame={{ width: 20, height: Math.max(3, Math.round(x / max * alto)) }} />
-      <Text font={10.5} foregroundStyle={i === storico.length - 1 ? C.testo : C.tenue} lineLimit={1}>{MESI[(m0 + i + 24) % 12]}</Text>
-    </VStack>)}
-  </HStack>
+// Grafico dei mesi: a sinistra i consumi veri, a destra il budget dei mesi dopo, ognuno con il suo titolo.
+// Se i numeri sono grandi si leggono in migliaia (lo dice il titolo) e sopra le colonne restano corti.
+function Mesi({ storico, budget, dal, alto, u }: { storico: number[], budget: number[], dal?: string, alto: number, u: string }) {
+  const g = pd(dal || new Date().toISOString()), m0 = g.getMonth() - storico.length + 1
+  const max = Math.max(1, ...storico, ...budget), mila = max >= 2000
+  const num = (n: number) => { const x = mila ? n / 1000 : n; return mila && x > 0 && x < 10 ? x.toFixed(1).replace('.', ',') : mille(Math.round(x)) }
+  const aMeta = g.getDate() < new Date(g.getFullYear(), g.getMonth() + 1, 0).getDate()   // l'ultimo mese non è finito
+  const gruppo = (titolo: string, v: number[], da: number, colore: any) => <VStack alignment="leading" spacing={5} frame={{ width: v.length * 27 }}>
+    <Text font={11.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1} minScaleFactor={0.8}>{titolo}</Text>
+    <HStack spacing={0} alignment="bottom" frame={{ maxWidth: 'infinity', minHeight: alto + 32, maxHeight: alto + 32 }}>
+      {v.map((x, i) => <VStack spacing={3} frame={{ maxWidth: 'infinity' }}>
+        <Text font={11} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1} minScaleFactor={0.6} monospacedDigit>{num(x)}</Text>
+        <RoundedRectangle cornerRadius={4} fill={colore} frame={{ width: 18, height: Math.max(3, Math.round(x / max * alto)) }} />
+        <Text font={11} foregroundStyle={C.tenue} lineLimit={1}>{MESI[(m0 + da + i + 24) % 12]}</Text>
+      </VStack>)}
+    </HStack>
+  </VStack>
+  return <VStack alignment="leading" spacing={7} modifiers={fondo(C.riquadro, 14, { top: 10, bottom: 10, leading: 13, trailing: 13 }, { maxWidth: 'infinity', alignment: 'leading' })}>
+    <HStack spacing={8}>
+      <Text font={12.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{`${mila ? 'Migliaia di ' : ''}${u} al mese`}</Text><Spacer minLength={0} />
+      {aMeta ? <Text font={11} foregroundStyle={C.tenue} lineLimit={1}>{`${MESI[g.getMonth()]} fino al ${g.getDate()}`}</Text> : null}
+    </HStack>
+    <HStack spacing={0} alignment="bottom">
+      {gruppo('Consumato', storico, 0, C.barra)}
+      {budget.length ? <Spacer minLength={8} /> : null}
+      {budget.length ? gruppo('Previsto a budget', budget, storico.length, C.barra2) : null}
+    </HStack>
+  </VStack>
 }
-function Chiave({ colore, testo }: { colore: any, testo: string }) {
-  return <HStack spacing={4}><Circle fill={colore} frame={{ width: 7, height: 7 }} /><Text font={11} foregroundStyle={C.tenue}>{testo}</Text></HStack>
+// consumo contro budget: la tacca scura è il budget (sempre nello stesso punto), in ambra la parte in più
+function ControBudget({ c, b }: { c: number, b: number }) {
+  const W = 284, passo = W / 1.4 / b, blu = Math.max(3, Math.round(Math.min(c, b) * passo)), tacca = Math.round(b * passo)
+  const manca = Math.max(0, tacca - blu), piu = c > b ? Math.max(2, Math.round(Math.min(c - b, b * 0.38) * passo)) : 0
+  return <HStack spacing={0} modifiers={fondo(C.linea, 3, 0, { maxWidth: 'infinity', minHeight: 8, maxHeight: 8, alignment: 'leading' })}>
+    <RoundedRectangle cornerRadius={3} fill={C.barra} frame={{ width: blu, height: 8 }} />
+    {manca ? <Spacer minLength={0} frame={{ width: manca, height: 8 }} /> : null}
+    <RoundedRectangle cornerRadius={0} fill={C.testo} frame={{ width: 2.5, height: 8 }} />
+    {piu ? <RoundedRectangle cornerRadius={3} fill={C.scad} frame={{ width: piu, height: 8 }} /> : null}
+    <Spacer minLength={0} />
+  </HStack>
 }
 // in fondo alle liste lunghe: ‹ 1–8 di 20 ›
 function Pagine({ da, per, tot }: { da: number, per: number, tot: number }) {
@@ -617,13 +641,7 @@ function SchedaArticolo({ a, l, arrivi, dal }: { a: Articolo, l: Articolo[], arr
       <Barretta etichetta="Al ritmo di adesso" data={a.r} colore={C.barra} />
       <Barretta etichetta="A budget" data={a.b} colore={C.barra} />
     </VStack>
-    {XL() && a.h && a.h.some(x => x > 0) ? <VStack alignment="leading" spacing={6} modifiers={fondo(C.riquadro, 14, { top: 10, bottom: 10, leading: 13, trailing: 13 }, { maxWidth: 'infinity', alignment: 'leading' })}>
-      <HStack spacing={10}>
-        <Text font={12.5} fontWeight="semibold" foregroundStyle={C.testo}>{`Al mese, in ${a.u || ''}`}</Text><Spacer />
-        <Chiave colore={C.barra} testo="consumato" /><Chiave colore={C.barra2} testo="a budget" />
-      </HStack>
-      <Colonne storico={a.h} budget={a.p || []} dal={dal} alto={54} />
-    </VStack> : null}
+    {XL() && a.h && a.h.some(x => x > 0) ? <Mesi storico={a.h} budget={a.p || []} dal={dal} alto={54} u={a.u || ''} /> : null}
     {XL() ? <VStack alignment="leading" spacing={3} modifiers={fondo(C.riquadro, 14, { top: 9, bottom: 9, leading: 13, trailing: 13 }, { maxWidth: 'infinity', alignment: 'leading' })}>
       <Text font={12.5} fontWeight="semibold" foregroundStyle={C.azzurro}>Già ordinato</Text>
       {suoi.length ? suoi.map(x => <Text font={13} foregroundStyle={gg(x.d) < 0 ? C.rossoTesto : C.testo} lineLimit={1}>{`${mille(x.q)} ${x.u || ''}, ${gg(x.d) < 0 ? 'attesi dal' : 'arrivano il'} ${giornoMese(x.d)}`}</Text>)
@@ -689,24 +707,24 @@ function PaginaAnalisi({ d }: { d: Dati }) {
   const voci = ([['consumi', 'Consumi'], ['budget', 'Budget'], ['scadenze', 'Scadenze']] as [string, string][]).map(([k, t]) => ({ testo: t, sel: sc === k, intent: CambiaAnalisi({ scheda: k }) }))
   let corpo: any = null
   if (sc === 'consumi' && A.kg) {
-    const k = A.kg, pc = k.b > 0 ? Math.round((k.c / k.b - 1) * 100) : 0, max = Math.max(1, ...(A.top || []).map(x => Math.max(x.c, x.b)))
+    const k = A.kg, pc = k.b > 0 ? Math.round((k.c / k.b - 1) * 100) : 0
     corpo = <VStack alignment="leading" spacing={9} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
       <Eroe sopra="Materie prime sul budget, ultimi 3 mesi" titolo={`${pc > 0 ? '+' : pc < 0 ? '−' : ''}${Math.abs(pc)}%`} campi={[['Consumato', `${mille(k.c)} kg`], ['A budget', `${mille(k.b)} kg`]]} />
-      {xl ? <VStack alignment="leading" spacing={6} modifiers={fondo(C.riquadro, 14, { top: 10, bottom: 10, leading: 13, trailing: 13 }, { maxWidth: 'infinity', alignment: 'leading' })}>
-        <HStack spacing={10}><Text font={12.5} fontWeight="semibold" foregroundStyle={C.testo}>Al mese, in kg</Text><Spacer /><Chiave colore={C.barra} testo="consumato" /><Chiave colore={C.barra2} testo="a budget" /></HStack>
-        <Colonne storico={k.h} budget={k.p} dal={dash.dati} alto={44} />
-      </VStack> : null}
+      {xl ? <Mesi storico={k.h} budget={k.p} dal={dash.dati} alto={46} u="kg" /> : null}
       <VStack alignment="leading" spacing={xl ? 8 : 6} modifiers={fondo(C.riquadro, 15, { top: 10, bottom: 11, leading: 13, trailing: 13 }, { maxWidth: 'infinity', alignment: 'leading' })}>
-        {(A.top || []).slice(0, xl ? 4 : 3).map(x => {
+        <HStack spacing={5}>
+          <Text font={12.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>I più usati, ultimi 3 mesi</Text><Spacer minLength={0} />
+          <RoundedRectangle cornerRadius={0} fill={C.testo} frame={{ width: 2.5, height: 9 }} /><Text font={11} foregroundStyle={C.tenue}>budget</Text>
+        </HStack>
+        {(A.top || []).slice(0, xl ? 3 : 2).map(x => {
           const p = x.b > 0 ? Math.round((x.c / x.b - 1) * 100) : null
           return <VStack alignment="leading" spacing={3} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
             <HStack spacing={6}>
-              <Text font={12.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{x.n}</Text><Spacer />
+              <Text font={12.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{x.n}</Text><Spacer minLength={0} />
+              <Text font={11.5} foregroundStyle={C.tenue} lineLimit={1} layoutPriority={1} monospacedDigit>{`${mille(x.c)} kg`}</Text>
               <Text font={12.5} fontWeight="bold" foregroundStyle={p == null ? C.tenue : p > 10 ? C.ambra : p < -10 ? C.azzurro : C.testo} monospacedDigit>{p == null ? '' : `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p)}%`}</Text>
             </HStack>
-            <HStack spacing={0} modifiers={fondo(C.linea, 3, 0, { maxWidth: 'infinity', minHeight: 6, maxHeight: 6, alignment: 'leading' })}>
-              <RoundedRectangle cornerRadius={3} fill={C.barra} frame={{ width: Math.max(4, Math.round(x.c / max * 284)), height: 6 }} /><Spacer />
-            </HStack>
+            {x.b > 0 ? <ControBudget c={x.c} b={x.b} /> : null}
           </VStack>
         })}
       </VStack>
