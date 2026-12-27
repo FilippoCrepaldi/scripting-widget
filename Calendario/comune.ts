@@ -106,12 +106,25 @@ function num(x: any): number {
   const f = parseFloat(String(x?.formatted ?? x ?? '').replace(',', '.'))
   return isNaN(f) ? 0 : f
 }
+// Posizione e meteo stanno nello spazio condiviso: così restano anche quando lo script viene importato di nuovo.
+// Si legge anche lo spazio privato, dove li salvavano le versioni fino alla 2.1.0.
+const CONDIVISO: any = { shared: true }
+function leggiCondiviso<T>(k: string): T | null {
+  try { return Storage.get<T>(k, CONDIVISO) || Storage.get<T>(k) } catch (e) { return null }
+}
+type Posizione = { latitude: number, longitude: number }
+function salvaPosizione(p: Posizione) { Storage.set('posizione', { latitude: p.latitude, longitude: p.longitude }, CONDIVISO) }
+export function dimenticaMeteo() { Storage.remove('meteo'); Storage.remove('meteo', CONDIVISO) }
 export async function meteo(): Promise<Meteo | null> {
-  const cache = Storage.get<{ t: number, m: Meteo }>('meteo')
+  const cache = leggiCondiviso<{ t: number, m: Meteo }>('meteo')
   if (cache && cache.m && cache.m.prossime && cache.m.v === 4 && Date.now() - cache.t < 30 * 60 * 1000) return cache.m
   try {
-    const pos = Storage.get<{ latitude: number, longitude: number }>('posizione')
-    if (!pos) return null // la posizione si salva aprendo lo script (▶)
+    let pos = leggiCondiviso<Posizione>('posizione')
+    if (!pos) { // mai salvata: si prova a chiederla da qui; se non si può, il widget mostra il tasto "Attiva meteo"
+      pos = await conLimite<Posizione | null>(Location.requestCurrent(), 4000)
+      if (!pos) return cache ? cache.m : null
+      salvaPosizione(pos)
+    }
     const loc: any = { latitude: pos.latitude, longitude: pos.longitude, timestamp: Date.now() }
     const ora = new Date()
     const [c, h, d]: any[] = await conLimite(Promise.all([
@@ -133,7 +146,7 @@ export async function meteo(): Promise<Meteo | null> {
       const d = new Date(x.date), k = chiave(d)
       ;(m.orarie![k] = m.orarie![k] || []).push({ h: d.getHours(), t: Math.round(num(x.temperature)), icona: x.symbolName || 'cloud', cond: String(x.condition || ''), p: num(x.precipitationChance) })
     }
-    Storage.set('meteo', { t: Date.now(), m })
+    Storage.set('meteo', { t: Date.now(), m }, CONDIVISO)
     return m
   } catch (e) { return cache ? cache.m : null }
 }
@@ -142,8 +155,20 @@ export async function meteo(): Promise<Meteo | null> {
 export async function aggiornaPosizione() {
   try {
     const p = await Location.requestCurrent({ forceRequest: true })
-    if (p) { Storage.set('posizione', { latitude: p.latitude, longitude: p.longitude }); Storage.remove('meteo') }
+    if (p) { salvaPosizione(p); dimenticaMeteo() }
   } catch (e) { }
+}
+
+// Tasto "Attiva meteo" del widget: posizione del telefono o, se non arriva, punto scelto sulla mappa. Dice com'è andata.
+export async function attivaMeteo(): Promise<string> {
+  let p: Posizione | null = await conLimite<Posizione | null>(Location.requestCurrent({ forceRequest: true }), 10000)
+  if (!p) p = leggiCondiviso<Posizione>('posizione') || await Location.pickFromMap()
+  if (!p) return 'Manca la posizione: consentila a Scripting in Impostazioni › Privacy e sicurezza › Localizzazione, poi riprova.'
+  salvaPosizione(p); dimenticaMeteo()
+  const m = await meteo()
+  if (m) return `Meteo attivo: ${m.temp}°, ${(m.testo || 'aggiornato').toLowerCase()}.`
+  try { await Weather.requestCurrent({ latitude: p.latitude, longitude: p.longitude, timestamp: Date.now() } as any) } catch (e) { return `La posizione c'è, ma il servizio meteo ha risposto: ${String(e)}` }
+  return "La posizione c'è, ma il servizio meteo non risponde. Riprova tra poco."
 }
 
 export async function calendarioPreferito(): Promise<any> {

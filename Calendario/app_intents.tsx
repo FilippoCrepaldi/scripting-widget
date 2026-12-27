@@ -1,7 +1,7 @@
 // app_intents.tsx – le azioni dei pulsanti (widget, Centro di Controllo)
 // I parametri sono sempre oggetti ({ delta: 1 }): con un numero semplice l'azione non partiva dal widget.
 import { AppIntentManager, AppIntentProtocol, Widget, ControlWidget } from 'scripting'
-import { leggiStato, salvaStato, pausa, leggiQuanti } from './comune'
+import { leggiStato, salvaStato, pausa, leggiQuanti, dimenticaMeteo } from './comune'
 // Nota: qui NON si importa live_activity.tsx (il widget importa questo file e la Live Activity va avviata dall'app)
 
 // ‹ › cambia giorno (0 = torna a oggi)
@@ -64,7 +64,7 @@ export const AggiornaTutto = AppIntentManager.register({
   name: 'AggiornaTutto',
   protocol: AppIntentProtocol.AppIntent,
   perform: async (_: undefined) => {
-    Storage.remove('meteo')
+    dimenticaMeteo()
     Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
     ControlWidget.reloadButtons()
   },

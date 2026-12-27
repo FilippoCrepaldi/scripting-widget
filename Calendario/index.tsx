@@ -1,6 +1,6 @@
 // index.tsx – si apre premendo ▶ in Scripting, oppure dal "+" del widget
 import { Script, Widget } from 'scripting'
-import { aggiornaPosizione, calendarioPreferito, inizioGiorno, conLimite, prossimi, GG } from './comune'
+import { aggiornaPosizione, attivaMeteo, calendarioPreferito, inizioGiorno, conLimite, prossimi, GG } from './comune'
 import { ProssimoImpegno } from './live_activity'
 
 async function nuovoEvento(giorno: number) {
@@ -58,6 +58,16 @@ async function main() {
   if (q.azione === 'segui') {
     try { await (Script as any).requestAccess(['calendar']) } catch (e) { }
     try { await segui(q.id, q.inizio) } catch (e) { await Dialog.alert({ title: 'Conto alla rovescia', message: String(e) }) }
+    Script.exit()
+    return
+  }
+
+  if (q.azione === 'meteo') {
+    try { await (Script as any).requestAccess(['location']) } catch (e) { }
+    let esito = ''
+    try { esito = await attivaMeteo() } catch (e) { esito = String(e) }
+    Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
+    await Dialog.alert({ title: 'Meteo', message: esito })
     Script.exit()
     return
   }

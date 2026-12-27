@@ -256,7 +256,12 @@ function Cima({ m, vista, forma }: { m: Meteo | null, vista: string, forma: stri
           {medio ? null : <Text font={11} foregroundStyle={su ? N.bianco : N.tenue} lineLimit={1}>{`max ${m.max}° min ${m.min}°`}</Text>}
         </VStack>
       </HStack>
-    </Button> : null}
+    </Button> : <Link url={`scripting://run_single/${encodeURIComponent(NOME_SCRIPT)}?azione=meteo`}>
+      <HStack spacing={6} modifiers={fondo(N.riquadro, 15, medio ? { horizontal: 10, vertical: 5 } : { horizontal: 12, vertical: 9 })}>
+        <Text font={medio ? 14 : 18}>{emojiMeteo('cloud.sun')}</Text>
+        <Text font={12.5} fontWeight="bold" foregroundStyle={N.blu} lineLimit={1}>Attiva meteo</Text>
+      </HStack>
+    </Link>}
   </HStack>
 }
 // i sette giorni, con un puntino per ogni impegno (al massimo quattro)
