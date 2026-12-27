@@ -10,7 +10,7 @@ import {
   GIORNI, GG, G1, MESI, MM, NOME_SCRIPT, inizioGiorno, hhmm, leggiStato,
   eventiTra, prossimi, promemoria, meteo, salvaQuanti, precipitazione, chiave, type Ev, type Meteo, type Prom,
 } from './comune'
-import { CambiaGiorno, CambiaEvento, ScegliGiorno, Completa, CambiaSettimana, CambiaVista, ScegliGiornoMeteo, ApriRiquadro } from './app_intents'
+import { CambiaGiorno, CambiaEvento, ScegliGiorno, Completa, CambiaSettimana, CambiaVista, ScegliGiornoMeteo, ApriRiquadro, PaginaImpegni } from './app_intents'
 
 // Colori di sistema: si leggono bene sia sullo sfondo sfocato sia in chiaro/scuro
 const C = {
@@ -406,20 +406,42 @@ function Freccia({ delta }: { delta: number }) {
   </Button>
 }
 
-type PN = { m: Meteo | null, vista: string, sg: number, vicini: Ev[], aperto: string }
-// medio: i prossimi due impegni; quello aperto prende tutto lo spazio
-function MedioNuovo({ m, vista, vicini, aperto }: PN) {
-  const vis = vicini.slice(0, 2), a = vis.find(e => chi(e) === aperto)
+// Sceglie quali impegni mostrare: finché ci stanno, riquadri interi (normale); se sono di più, righe con ora e titolo (strette);
+// se non bastano nemmeno quelle, pagine con il tasto "Altri" in fondo. Con un impegno aperto servono due righe in meno.
+function scegli(l: Ev[], normale: number, strette: number, aperto: string, pag: number) {
+  const i = l.findIndex(e => chi(e) === aperto)
+  if (l.length <= normale) return { vis: l, stretti: i >= 0, tasto: null }
+  if (i >= 0) { const n = Math.max(1, strette - 2), da = Math.max(0, Math.min(i - 1, l.length - n)); return { vis: l.slice(da, da + n), stretti: true, tasto: null } }
+  if (l.length <= strette) return { vis: l, stretti: true, tasto: null }
+  const per = strette - 1, p = Math.min(pag, Math.ceil(l.length / per) - 1), resto = l.length - (p + 1) * per
+  return { vis: l.slice(p * per, (p + 1) * per), stretti: true, tasto: resto > 0 ? { testo: resto === 1 ? 'Un altro impegno  ›' : `Altri ${resto} impegni  ›`, pagina: p + 1 } : { testo: '‹  Torna ai primi', pagina: 0 } }
+}
+function TastoAltri({ testo, pagina }: { testo: string, pagina: number }) {
+  return <Button buttonStyle="plain" intent={PaginaImpegni({ pagina })}>
+    <HStack modifiers={fondo(N.casella, 11, 0, { maxWidth: 'infinity', minHeight: 27, maxHeight: 27 })}>
+      <Text font={12.5} fontWeight="bold" foregroundStyle={N.blu} lineLimit={1}>{testo}</Text>
+    </HStack>
+  </Button>
+}
+
+type PN = { m: Meteo | null, vista: string, sg: number, vicini: Ev[], aperto: string, pag: number }
+// medio: gli impegni di oggi, o i prossimi due se oggi ce ne sono meno; quello aperto prende tutto lo spazio
+function MedioNuovo({ m, vista, vicini, aperto, pag }: PN) {
+  const oggi = vicini.filter(e => nelGiorno(e, 0)), l = oggi.length > 2 ? oggi : vicini.slice(0, 2)
+  const a = l.find(e => chi(e) === aperto), { vis, stretti, tasto } = scegli(l, 2, 3, '', pag)
   return <VStack alignment="leading" spacing={7} frame={PIENO}>
     <Cima m={m} vista={vista} forma="medio" />
     {vista === 'meteo' && m ? <OreMeteo m={m} sg={0} titolo={false} />
       : a ? <CartaImpegno e={a} giorno={0} aperto stretto={false} />
-      : vis.length ? vis.map(e => <CartaImpegno e={e} giorno={0} aperto={false} stretto={false} />)
+      : vis.length ? <VStack spacing={6}>
+          {vis.map(e => <CartaImpegno e={e} giorno={0} aperto={false} stretto={stretti} />)}
+          {tasto ? <TastoAltri testo={tasto.testo} pagina={tasto.pagina} /> : null}
+        </VStack>
       : <Vuoto testo="Nessun impegno in vista" />}
     <Spacer minLength={0} />
   </VStack>
 }
-function GrandeNuovo({ m, vista, sg, vicini, aperto, tutti, da0, sel, intera }: PN & { tutti: Ev[], da0: number, sel: number, intera: boolean }) {
+function GrandeNuovo({ m, vista, sg, vicini, aperto, pag, tutti, da0, sel, intera }: PN & { tutti: Ev[], da0: number, sel: number, intera: boolean }) {
   const cima = <Cima m={m} vista={vista} forma={intera ? 'intera' : 'grande'} />
   if (vista === 'meteo' && m) return <VStack alignment="leading" spacing={9} frame={PIENO}>
     {cima}<MeteoNuovo m={m} sg={Math.max(0, Math.min(intera ? 5 : 3, sg))} intera={intera} /><Spacer minLength={0} />
@@ -431,22 +453,22 @@ function GrandeNuovo({ m, vista, sg, vicini, aperto, tutti, da0, sel, intera }: 
   const diverso = (e: Ev) => !eroe || chi(e) !== chi(eroe)
   const per = intera ? (eroe ? 4 : 5) : 3
   const delGiorno = tutti.filter(e => nelGiorno(e, sel) && (sel !== 0 || e.fine > Date.now()) && diverso(e)) // oggi: solo quelli non ancora finiti
-  const mio = delGiorno.slice(0, per)
+  const { vis: mio, stretti: fitti, tasto } = scegli(delGiorno, per, intera ? (eroe ? 6 : 9) : 5, aperto, pag)
   const dopo = inizioGiorno(ora, sel + 1).getTime()
-  const poi = vicini.filter(e => e.inizio >= dopo && diverso(e)).slice(0, per - mio.length)
-  const stretti = [...mio, ...poi].some(e => chi(e) === aperto)
+  const poi = vicini.filter(e => e.inizio >= dopo && diverso(e)).slice(0, Math.max(0, per - delGiorno.length))
+  const stretti = fitti || poi.some(e => chi(e) === aperto)
   const titolo = (t: string) => intera ? <Text font={12.5} fontWeight="semibold" foregroundStyle={N.azzurro} lineLimit={1}>{t}</Text> : null
-  const gruppo = (t: string, l: Ev[]) => <VStack alignment="leading" spacing={6} frame={LARGO}>
+  const gruppo = (t: string, l: Ev[], altro: any = null) => <VStack alignment="leading" spacing={6} frame={LARGO}>
     {titolo(t)}
     {l.map(e => <CartaImpegno e={e} giorno={sel} aperto={chi(e) === aperto} stretto={stretti} />)}
+    {altro}
   </VStack>
-  const altri = delGiorno.length - mio.length
   const oggiEroe = !!eroe && nelGiorno(eroe, 0)
   return <VStack alignment="leading" spacing={8} frame={PIENO}>
     {cima}
     <Giorni da0={da0} sel={sel} conta={conta} />
     {eroe ? <EroeImpegno e={eroe} /> : null}
-    {mio.length ? gruppo((oggiEroe ? 'Poi, oggi' : nomeGiorno(sel)) + (altri ? `, e altri ${altri}` : ''), mio) : oggiEroe ? null : <Vuoto testo={`${nomeGiorno(sel)}: niente${sel === 0 && tutti.some(e => nelGiorno(e, 0)) ? ' altro' : ''} in programma`} />}
+    {mio.length ? gruppo(delGiorno.length <= per ? (oggiEroe ? 'Poi, oggi' : nomeGiorno(sel)) : oggiEroe ? `Poi, altri ${delGiorno.length} oggi` : `${nomeGiorno(sel)}, ${delGiorno.length} impegni`, mio, tasto ? <TastoAltri testo={tasto.testo} pagina={tasto.pagina} /> : null) : oggiEroe ? null : <Vuoto testo={`${nomeGiorno(sel)}: niente${sel === 0 && tutti.some(e => nelGiorno(e, 0)) ? ' altro' : ''} in programma`} />}
     {poi.length ? gruppo('Nei prossimi giorni', poi) : null}
     <Spacer minLength={0} />
     <HStack spacing={8}>
@@ -777,7 +799,7 @@ async function disegna() {
 
   if (layout === 0) corpo = <Piccolo prossimo={prossimo} m={m} />
   else if (layout === 1) corpo = <OraGigante m={m} prossimo={prossimo} />
-  else if (layout === 2) corpo = <MedioNuovo m={m} vista={st.vista || 'cal'} sg={0} vicini={vicini} aperto={st.aperto || ''} />
+  else if (layout === 2) corpo = <MedioNuovo m={m} vista={st.vista || 'cal'} sg={0} vicini={vicini} aperto={st.aperto || ''} pag={st.pag || 0} />
   else if (layout === 3) {
     const l = await eventiTra(inizioGiorno(ora, st.giorno), inizioGiorno(ora, st.giorno + 1))
     corpo = <Striscia m={m} lista={l || []} giorno={st.giorno} larghezza={L} />
@@ -791,7 +813,7 @@ async function disegna() {
     const da0 = (st.sett || 0) * 7
     const sel = st.sel >= da0 && st.sel < da0 + 7 ? st.sel : da0
     const tutti = await eventiTra(inizioGiorno(ora, da0), inizioGiorno(ora, da0 + 7)) || []
-    corpo = <GrandeNuovo m={m} vista={st.vista || 'cal'} sg={st.giornoMeteo || 0} vicini={vicini} aperto={st.aperto || ''} tutti={tutti} da0={da0} sel={sel} intera={intera} />
+    corpo = <GrandeNuovo m={m} vista={st.vista || 'cal'} sg={st.giornoMeteo || 0} vicini={vicini} aperto={st.aperto || ''} pag={st.pag || 0} tutti={tutti} da0={da0} sel={sel} intera={intera} />
   } else {
     const tutti = await eventiTra(inizioGiorno(ora, -2), inizioGiorno(ora, 5)) || []
     const giorni: Record<number, number> = {}

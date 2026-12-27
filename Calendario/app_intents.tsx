@@ -39,6 +39,7 @@ export const ScegliGiorno = AppIntentManager.register({
     s.sel = offset
     s.evento = 0 // nel giorno nuovo si parte dal primo impegno
     s.aperto = ''
+    s.pag = 0
     salvaStato(s)
     await pausa(500)
     Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
@@ -79,6 +80,7 @@ export const CambiaSettimana = AppIntentManager.register({
     s.sel = s.sett * 7 // si sceglie il primo giorno della settimana mostrata
     s.evento = 0
     s.aperto = ''
+    s.pag = 0
     salvaStato(s)
     await pausa(500)
     Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
@@ -94,6 +96,7 @@ export const CambiaVista = AppIntentManager.register({
     s.vista = vista === 'meteo' ? 'meteo' : 'cal'
     s.giornoMeteo = 0
     s.aperto = ''
+    s.pag = 0
     salvaStato(s)
     await pausa(500)
     Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
@@ -120,6 +123,20 @@ export const ApriRiquadro = AppIntentManager.register({
   perform: async ({ quale }: { quale: string }) => {
     const s = leggiStato()
     s.aperto = s.aperto === quale ? '' : quale
+    salvaStato(s)
+    await pausa(500)
+    Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
+  },
+})
+
+// Giorni con tanti impegni: passa alla pagina indicata
+export const PaginaImpegni = AppIntentManager.register({
+  name: 'PaginaImpegni',
+  protocol: AppIntentProtocol.AppIntent,
+  perform: async ({ pagina }: { pagina: number }) => {
+    const s = leggiStato()
+    s.pag = pagina
+    s.aperto = ''
     salvaStato(s)
     await pausa(500)
     Widget.reloadAll(); try { (Widget as any).reloadUserWidgets?.() } catch (e) { }
