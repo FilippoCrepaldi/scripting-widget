@@ -1,8 +1,8 @@
 {
   "name": "Acquisti",
   "color": "rgba(31,99,198,1)",
-  "version": "3.1.0",
-  "description": "Mini Dashboard acquisti: Home, Ordini (Radar), Container, Arrivi e Analisi",
+  "version": "3.2.0",
+  "description": "Mini Dashboard acquisti: Home, Ordini (Radar), Arrivi e container, Scadenze e Analisi",
   "localizedNames": null,
   "runInApp": false,
   "remoteResource": null,

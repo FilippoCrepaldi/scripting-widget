@@ -27,10 +27,10 @@ export function conLimite<T>(p: Promise<T>, ms = 6000, riserva: any = null): Pro
   return Promise.race([p.catch(() => riserva), new Promise<T>(r => setTimeout(() => r(riserva), ms))])
 }
 
-// ---------- pagina scelta con i tasti in basso: 'h' home, 'o' ordini, 'c' container, 'a' arrivi, 'n' analisi ----------
-export type Pagina = 'h' | 'o' | 'c' | 'a' | 'n'
-export const PAGINE: [Pagina, string, string][] = [['h', 'Home', 'house'], ['o', 'Ordini', 'cart'], ['c', 'Container', 'shippingbox'], ['a', 'Arrivi', 'truck.box'], ['n', 'Analisi', 'chart.bar']]
-export function leggiPagina(): Pagina { const v = leggi('acquisti-pagina2'); return v === 'o' || v === 'c' || v === 'a' || v === 'n' ? v : 'h' }
+// ---------- pagina scelta con i tasti in basso: 'h' home, 'o' ordini, 'a' arrivi e container, 's' scadenze, 'n' analisi ----------
+export type Pagina = 'h' | 'o' | 'a' | 's' | 'n'
+export const PAGINE: [Pagina, string, string][] = [['h', 'Home', 'house'], ['o', 'Ordini', 'cart'], ['a', 'Arrivi', 'truck.box'], ['s', 'Scadenze', 'calendar'], ['n', 'Analisi', 'chart.bar']]
+export function leggiPagina(): Pagina { const v = leggi('acquisti-pagina2'); return v === 'c' ? 'a' : v === 'o' || v === 'a' || v === 's' || v === 'n' ? v : 'h' } // 'c' = vecchia pagina Container
 export function salvaPagina(p: string) { scrivi('acquisti-pagina2', p) }
 
 // ---------- scelte dentro le pagine ----------
@@ -49,16 +49,20 @@ export function leggiArticolo(): string { const v = leggi('acquisti-articolo'); 
 export function salvaArticolo(c: string) { scrivi('acquisti-articolo', c || '-') }
 export function leggiDa(): number { return Math.max(0, Number(leggi('acquisti-da')) || 0) }
 export function salvaDa(n: number) { scrivi('acquisti-da', String(Math.max(0, n || 0))) }
-export type SchedaArrivi = 'ritardo' | 'sette' | 'dopo'
-export function leggiSchedaArrivi(): SchedaArrivi { const v = leggi('acquisti-arrivi'); return v === 'ritardo' || v === 'dopo' ? v : 'sette' }
+export type SchedaArrivi = 'ritardo' | 'sette' | 'dopo' | 'container'
+export function leggiSchedaArrivi(): SchedaArrivi { const v = leggi('acquisti-arrivi'); return v === 'ritardo' || v === 'dopo' || v === 'container' ? v : 'sette' }
 export function salvaSchedaArrivi(v: string) { scrivi('acquisti-arrivi', v) }
 
-// Ordini: tutti, materie prime o imballi; Analisi: consumi, budget, scadenze
+// Ordini: tutti, materie prime o imballi; Analisi: consumi, budget
 export type Gruppo2 = 'tutti' | 'm' | 'i'
 export function leggiGruppo(): Gruppo2 { const v = leggi('acquisti-gruppo'); return v === 'm' || v === 'i' ? v : 'tutti' }
 export function salvaGruppo(v: string) { scrivi('acquisti-gruppo', v) }
-export type SchedaAnalisi = 'consumi' | 'budget' | 'scadenze'
-export function leggiAnalisi(): SchedaAnalisi { const v = leggi('acquisti-analisi'); return v === 'budget' || v === 'scadenze' ? v : 'consumi' }
+// Scadenze: tutte, contratti (manutenzioni, consulenti, imballi), offerte, bandi
+export type SchedaScad = 'tutte' | 'contratti' | 'offerte' | 'bandi'
+export function leggiScad(): SchedaScad { const v = leggi('acquisti-scad'); return v === 'contratti' || v === 'offerte' || v === 'bandi' ? v : 'tutte' }
+export function salvaScad(v: string) { scrivi('acquisti-scad', v) }
+export type SchedaAnalisi = 'consumi' | 'budget'
+export function leggiAnalisi(): SchedaAnalisi { const v = leggi('acquisti-analisi'); return v === 'budget' ? v : 'consumi' }
 export function salvaAnalisi(v: string) { scrivi('acquisti-analisi', v) }
 
 // ---------- dati ----------
@@ -69,7 +73,11 @@ export type Articolo = { c: string, n: string, f?: string, g?: number, u?: strin
 // h consumi veri dei sei mesi fino a quello dei dati, p budget dei quattro mesi dopo
 export type Analisi = { kg?: { h: number[], p: number[], c: number, b: number }, top?: { n: string, c: number, b: number }[], camb?: { n: string, p: number, da: number, a: number, u?: string }[] }
 export type Consegna = { d: string, n: string, f?: string, q?: number | null, u?: string, s?: string }
-export type Dash = { dati?: string, agg?: number, fare?: { t: string, s?: string }[], nScad?: number, scad?: { t: string, d: string, s?: string }[], ana?: Analisi, nPrezzi?: number, articoli?: Articolo[], arrivi?: Consegna[] }
+// g gruppo ('contratti' | 'offerte' | 'bandi'), k 'disdetta' se la data e' l'ultimo giorno per disdire
+export type Scadenza = { t: string, d: string, s?: string, g?: string, k?: string }
+// v dollari per un euro, q giorno a cui si riferisce, m medie degli ultimi dodici mesi
+export type Cambio = { v: number, q?: string, m?: number[] }
+export type Dash = { dati?: string, agg?: number, fare?: { t: string, s?: string }[], nScad?: number, scad?: Scadenza[], cambio?: Cambio, ana?: Analisi, nPrezzi?: number, articoli?: Articolo[], arrivi?: Consegna[] }
 export type Arrivo = { container: string, fornitore?: string, prodotto?: string, proforma?: string, eta: string, porto?: string, etaSpostata?: boolean, etaPrima?: string }
 export type DatiContainer = {
   aggiornato?: string, inViaggio?: number, stato?: string, etichetta?: string, titolo?: string, azione?: string,

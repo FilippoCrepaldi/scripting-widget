@@ -1,13 +1,13 @@
-// widget.tsx – "Acquisti" 3.0: mini Dashboard con cinque pagine, tasti in basso.
+// widget.tsx – "Acquisti" 3.2: mini Dashboard con cinque pagine, tasti in basso.
 // Home: numeri, cose da fare, container, cosa finisce prima. Ordini: tutto in ordine di urgenza, come il tasto Tutto della Dashboard, e scheda dell'articolo.
-// Container: schede Oggi / In viaggio / Spostati e scheda del container . Arrivi: in ritardo / 14 giorni / più avanti.
-// Analisi: consumi contro budget, budget ritoccato, scadenze dei contratti.
+// Arrivi: merce in ritardo / 14 giorni / dopo, e container con la loro scheda. Scadenze: contratti, offerte, bandi e disdette.
+// Analisi: consumi contro budget, budget ritoccato. Cambio euro dollaro nella Home.
 // Niente Link nel widget: con un solo Link il widgetURL verrebbe ignorato ovunque.
 import { VStack, HStack, Text, Image, Spacer, Button, RoundedRectangle, Circle, Widget, gradient, modifiers } from 'scripting'
-import { CambiaPagina, CambiaScheda, ApriContainer, CambiaGiorni, ApriArticolo, Scorri, CambiaArrivi, CambiaGruppo, CambiaAnalisi } from './app_intents'
+import { CambiaPagina, ApriContainer, CambiaGiorni, ApriArticolo, Scorri, CambiaArrivi, CambiaGruppo, CambiaAnalisi, CambiaScad } from './app_intents'
 import {
-  carica, leggiPagina, leggiScheda, leggiAperto, leggiGiorni, leggiArticolo, leggiDa, leggiSchedaArrivi, leggiGruppo, leggiAnalisi, PAGINE, MESI, pd, urlDati, APRI_PANNELLO, gg, giornoMese, ggmm, quandoAgg, orePassate, qtaTesto, eContainer,
-  type Dati, type DatiContainer, type DatiScorte, type Arrivo, type Pagina, type Scheda, type Dash, type Articolo, type Consegna,
+  carica, leggiPagina, leggiAperto, leggiGiorni, leggiArticolo, leggiDa, leggiSchedaArrivi, leggiGruppo, leggiAnalisi, leggiScad, PAGINE, MESI, pd, urlDati, APRI_PANNELLO, gg, giornoMese, ggmm, quandoAgg, orePassate, 
+  type Dati, type DatiContainer, type DatiScorte, type Arrivo, type Pagina, type Scheda, type Articolo, type Consegna, type Scadenza, type Cambio,
 } from './comune'
 
 // Colori della Dashboard, sempre chiari anche con l'iPhone in modalità scura (scelta di Filippo)
@@ -52,11 +52,12 @@ function Linea() { return <RoundedRectangle cornerRadius={0} fill={C.linea} fram
 // ---------- pagina Container ----------
 // Barra a schede piccola (usata anche nelle Scorte): ogni voce è un tasto
 function Barra({ voci }: { voci: { testo: string, n?: string, colore?: any, sel: boolean, intent: any }[] }) {
+  const f = voci.length > 3 ? 11 : 12.5
   return <HStack spacing={3} modifiers={fondo(C.binario, 13, 3, { maxWidth: 'infinity' })}>
     {voci.map(v => <Button buttonStyle="plain" intent={v.intent}>
-      <HStack spacing={4} modifiers={fondo(v.sel ? C.sel : C.binario, 10, { leading: 4, trailing: 4 }, { maxWidth: 'infinity', minHeight: 28, maxHeight: 28 })}>
-        <Text font={12.5} fontWeight="semibold" foregroundStyle={v.sel ? C.selTesto : C.tenue} lineLimit={1} minScaleFactor={0.75}>{v.testo}</Text>
-        {v.n != null ? <Text font={12.5} fontWeight="bold" foregroundStyle={v.sel ? C.selTesto : v.colore || C.testo} monospacedDigit lineLimit={1}>{v.n}</Text> : null}
+      <HStack spacing={voci.length > 3 ? 3 : 4} modifiers={fondo(v.sel ? C.sel : C.binario, 10, { leading: 2, trailing: 2 }, { maxWidth: 'infinity', minHeight: 28, maxHeight: 28 })}>
+        <Text font={f} fontWeight="semibold" foregroundStyle={v.sel ? C.selTesto : C.tenue} lineLimit={1} minScaleFactor={0.75}>{v.testo}</Text>
+        {v.n != null ? <Text font={f} fontWeight="bold" foregroundStyle={v.sel ? C.selTesto : v.colore || C.testo} monospacedDigit lineLimit={1}>{v.n}</Text> : null}
       </HStack>
     </Button>)}
   </HStack>
@@ -125,18 +126,6 @@ function Tag({ t }: { t: string }) {
 }
 function quanto(eta: string) { const n = gg(eta); return n > 0 ? `${n} gg` : n === 0 ? 'oggi' : `da ${-n} gg` }
 
-type Gruppo = { eta: string, fornitore: string, prodotto: string, porto: string, n: number, spostata: boolean, giorniSpostata: number, primo: string }
-function raggruppa(arrivi: Arrivo[]): Gruppo[] {
-  const m = new Map<string, Gruppo>()
-  for (const a of ordina(arrivi)) {
-    const k = `${a.eta}|${a.fornitore || ''}|${a.porto || ''}`
-    const g = m.get(k)
-    const spost = giorniSpost(a)
-    if (g) { g.n++; if (a.prodotto !== g.prodotto) g.prodotto = ''; if (a.etaSpostata) { g.spostata = true; g.giorniSpostata = Math.max(g.giorniSpostata, spost) } }
-    else m.set(k, { eta: a.eta, fornitore: a.fornitore || '', prodotto: a.prodotto || '', porto: a.porto || '', n: 1, spostata: !!a.etaSpostata, giorniSpostata: spost, primo: a.container })
-  }
-  return [...m.values()]
-}
 // Se il file è nel formato vecchio (senza stato e titolo), il messaggio si ricava dagli arrivi
 function messaggio(c: DatiContainer) {
   if (c.stato && c.titolo) return { stato: c.stato, titolo: c.titolo, azione: c.azione || '' }
@@ -149,11 +138,6 @@ function messaggio(c: DatiContainer) {
   }
   const prossimo = ordina(c.arrivi || [])[0]
   return { stato: 'ok', titolo: 'Tutto a posto', azione: prossimo ? `Prossimo arrivo ${giornoMese(prossimo.eta)}${prossimo.porto ? ', ' + prossimo.porto : ''}` : '' }
-}
-function Riquadro({ c, conChip = false }: { c: DatiContainer, conChip?: boolean }) {
-  const msg = messaggio(c), oggi = (c.arrivi || []).filter(a => gg(a.eta) <= 0)
-  return <Eroe sopra={msg.stato === 'urgente' ? 'Urgente' : msg.stato === 'todo' ? 'Da fare oggi' : 'Container'} titolo={msg.titolo} urgente={msg.stato === 'urgente'}
-    sotto={msg.azione} campi={conChip && oggi.length ? [['Primo sbarco', giornoMese(ordina(oggi)[0].eta)], ['Fornitori', [...new Set(oggi.map(a => a.fornitore).filter(Boolean))].join(', ')]] : []} />
 }
 // nomi corti per stare su una riga: "Polpo oceanico (baby octopus)" → "baby octopus", "Gambero PUD scottato…" → "gambero"
 function prodottoBreve(p: string) {
@@ -192,75 +176,7 @@ function Riga({ id, data, nome, n, tag, porto, quando, sotto }: { id: string, da
   </Button>
 }
 
-// i container di ogni scheda, uno per uno, in ordine di data (servono anche per ↑ ↓)
-function liste(c: DatiContainer) {
-  const tutti = ordina(c.arrivi || [])
-  return {
-    oggi: tutti.filter(a => gg(a.eta) <= 0),
-    viaggio: tutti.filter(a => gg(a.eta) > 0),
-    spostati: tutti.filter(a => a.etaSpostata),
-  } as Record<Scheda, Arrivo[]>
-}
 
-function Lista({ c, scheda, l }: { c: DatiContainer, scheda: Scheda, l: Arrivo[] }) {
-  const xl = XL()
-  const MAX = xl ? 6 : 4
-  const vecchio = orePassate(c.aggiornato) > 72 // il tracker si aggiorna dal lunedì al venerdì
-  const agg = c.aggiornato ? `agg. ${quandoAgg(c.aggiornato)}` : ''
-  let righe: any[] = [], titolo = '', vuoto = '', resto = 0
-  if (scheda === 'viaggio') {
-    const g = raggruppa(l)
-    righe = g.slice(0, MAX).map((x, i, a) => <Riga id={x.primo} data={giornoMese(x.eta)} nome={nomeCorto(x.fornitore, x.prodotto, x.n)} n={x.n}
-      tag={tagEta(x.spostata, x.giorniSpostata)} porto={x.porto} quando={quanto(x.eta)} ultima={i === a.length - 1}
-      sotto={xl ? sottoGruppo(l, x) : undefined} />)
-    resto = g.length - righe.length
-    titolo = 'In viaggio, tocca un riquadro'; vuoto = 'Nessun container in viaggio'
-  } else {
-    const max = scheda === 'oggi' ? (xl ? 5 : 2) : MAX
-    righe = l.slice(0, max).map((a, i, x) => <Riga id={a.container} data={giornoMese(a.eta)}
-      nome={scheda === 'oggi' ? [a.container, (a.fornitore || '').split(/\s+/)[0]].filter(Boolean).join(', ') : nomeCorto(a.fornitore || '', a.prodotto || '', 1, 20)} n={1}
-      tag={scheda === 'spostati' ? tagEta(true, giorniSpost(a)) : ''} porto={a.porto || ''}
-      quando={quanto(a.eta)} ultima={i === x.length - 1}
-      sotto={xl ? sottoArrivo(a, scheda) : undefined} />)
-    resto = l.length - righe.length
-    titolo = scheda === 'oggi' ? 'In porto, tocca un riquadro' : 'ETA spostata, tocca un riquadro'
-    vuoto = scheda === 'oggi' ? 'Nessun container arriva oggi' : 'Nessuna ETA spostata'
-  }
-  return <VStack alignment="leading" spacing={0} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    {scheda === 'oggi' || xl ? <VStack spacing={0} padding={{ bottom: 8 }}><Riquadro c={c} conChip={xl && scheda === 'oggi'} /></VStack> : null}
-    <Titoletto testo={titolo} destra={agg} destraRossa={vecchio} />
-    {righe.length ? <VStack spacing={6} padding={{ top: 6 }}>{righe}</VStack> : <Text font={13} foregroundStyle={C.tenue} padding={{ top: 6 }}>{vuoto}</Text>}
-    {resto > 0 ? <Text font={11} foregroundStyle={C.tenue} padding={{ top: 3 }}>{`Altri ${resto}, tutti nel pannello`}</Text> : null}
-    <Spacer />
-    {xl ? <Riepilogo c={c} /> : null}
-  </VStack>
-}
-// seconde righe del formato pagina intera
-function sottoGruppo(l: Arrivo[], g: Gruppo) {
-  const cont = l.filter(a => a.eta === g.eta && (a.fornitore || '') === g.fornitore && (a.porto || '') === g.porto)
-  if (cont.length === 1) return [cont[0].container, cont[0].proforma ? `proforma ${cont[0].proforma}` : ''].filter(Boolean).join(', ')
-  return cont.map(a => a.container).join(', ')
-}
-function sottoArrivo(a: Arrivo, scheda: Scheda) {
-  if (scheda === 'oggi') return [a.prodotto, a.proforma ? `proforma ${a.proforma}` : ''].filter(Boolean).join(', ')
-  return [a.etaPrima ? `prima era ${giornoMese(a.etaPrima)}` : '', a.container].filter(Boolean).join(', ')
-}
-// in fondo alla pagina intera: quanti container per porto e quando arriva il prossimo
-function Riepilogo({ c }: { c: DatiContainer }) {
-  const futuri = (c.arrivi || []).filter(a => gg(a.eta) > 0)
-  const porti = new Map<string, number>()
-  for (const a of futuri) porti.set(a.porto || '?', (porti.get(a.porto || '?') || 0) + 1)
-  const prossimo = ordina(futuri)[0]
-  if (!futuri.length) return null
-  return <HStack spacing={12} modifiers={fondo(C.riquadro, 11, { top: 7, bottom: 7, leading: 11, trailing: 11 }, { maxWidth: 'infinity' })}>
-    {[...porti.entries()].sort((a, b) => b[1] - a[1]).map(([p, n]) => <HStack spacing={4}>
-      <Text font={15} fontWeight="heavy" foregroundStyle={C.testo} monospacedDigit>{String(n)}</Text>
-      <Text font={11.5} foregroundStyle={C.tenue}>{p}</Text>
-    </HStack>)}
-    <Spacer />
-    {prossimo ? <Text font={11.5} foregroundStyle={C.tenue} lineLimit={1}>{`prossimo tra ${gg(prossimo.eta)} gg`}</Text> : null}
-  </HStack>
-}
 
 function TastoPiccolo({ testo, intent, largo = false }: { testo: string, intent: any, largo?: boolean }) {
   return <Button buttonStyle="plain" intent={intent}>
@@ -279,14 +195,13 @@ function Valore({ etichetta, valore, colore, barrato = false }: { etichetta: str
 function Dettaglio({ a, l, scheda }: { a: Arrivo, l: Arrivo[], scheda: Scheda }) {
   const i = l.findIndex(x => x.container === a.container)
   const prima = i > 0 ? l[i - 1].container : '', dopo = i >= 0 && i < l.length - 1 ? l[i + 1].container : ''
-  const nomeScheda = scheda === 'oggi' ? 'in porto' : scheda === 'spostati' ? 'spostati' : 'in viaggio'
   const sp = giorniSpost(a)
   const tag = tagEta(!!a.etaSpostata, sp)
   return <VStack alignment="leading" spacing={9} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
     <HStack spacing={6}>
       <TastoPiccolo testo="‹ Lista" intent={ApriContainer({ id: '' })} largo />
       <Spacer />
-      <Text font={12} fontWeight="semibold" foregroundStyle={C.tenue}>{i >= 0 ? `${i + 1} di ${l.length} ${nomeScheda}` : ''}</Text>
+      <Text font={12} fontWeight="semibold" foregroundStyle={C.tenue}>{i >= 0 ? `${i + 1} di ${l.length}` : ''}</Text>
       <Spacer />
       {prima ? <TastoPiccolo testo="↑" intent={ApriContainer({ id: prima })} /> : <Text font={13} foregroundStyle={C.tenue} frame={{ width: 36 }}> </Text>}
       {dopo ? <TastoPiccolo testo="↓" intent={ApriContainer({ id: dopo })} /> : <Text font={13} foregroundStyle={C.tenue} frame={{ width: 36 }}> </Text>}
@@ -319,24 +234,10 @@ function Dettaglio({ a, l, scheda }: { a: Arrivo, l: Arrivo[], scheda: Scheda })
   </VStack>
 }
 
-function PaginaContainer({ c }: { c: DatiContainer | null }) {
-  if (!c) return <Vuoto testo="Dati dei container non disponibili" />
-  const L = liste(c)
-  const scheda = leggiScheda()
-  const aperto = leggiAperto()
-  // il container aperto si cerca prima nella scheda scelta, poi in tutti (se nel frattempo i dati sono cambiati)
-  let lista = L[scheda], a = aperto ? lista.find(x => x.container === aperto) : undefined
-  if (aperto && !a) { lista = ordina(c.arrivi || []); a = lista.find(x => x.container === aperto) }
-  const barra = <Barra voci={[
-    { testo: 'Oggi', n: String(L.oggi.length), colore: L.oggi.length ? C.azzurro : C.tenue, sel: scheda === 'oggi', intent: CambiaScheda({ scheda: 'oggi' }) },
-    { testo: 'In viaggio', n: String(L.viaggio.length), sel: scheda === 'viaggio', intent: CambiaScheda({ scheda: 'viaggio' }) },
-    { testo: 'Spostati', n: String(L.spostati.length), colore: L.spostati.length ? C.ambra : C.tenue, sel: scheda === 'spostati', intent: CambiaScheda({ scheda: 'spostati' }) },
-  ]} />
-  return <VStack alignment="leading" spacing={8} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    {a || !XL() ? null : <Testata testo="Container" />}
-    {a ? <Dettaglio a={a} l={lista} scheda={L[scheda].includes(a) ? scheda : 'viaggio'} /> : barra}
-    {a ? null : <Lista c={c} scheda={scheda} l={L[scheda]} />}
-  </VStack>
+// il container aperto, con ‹ Lista e ↑ ↓ (null = nessuno aperto)
+function containerAperto(c?: DatiContainer | null) {
+  const id = leggiAperto(), l = ordina(c?.arrivi || []), a = id ? l.find(x => x.container === id) : undefined
+  return a ? <Dettaglio a={a} l={l} scheda="viaggio" /> : null
 }
 
 // ---------- pagina Scorte: calendario a 7 / 14 / 30 giorni ----------
@@ -520,9 +421,9 @@ function Pagine({ da, per, tot }: { da: number, per: number, tot: number }) {
 // ---------- Home ----------
 const GIORNI = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato']
 const MESI_L = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre']
-function Casella({ pagina, n, etichetta, colore }: { pagina: Pagina, n: string, etichetta: string, colore: any }) {
-  return <Button buttonStyle="plain" intent={CambiaPagina({ pagina })}>
-    <VStack alignment="leading" spacing={0} modifiers={fondo(C.riquadro, 15, { top: 7, bottom: 8, leading: 11, trailing: 9 }, { maxWidth: 'infinity', alignment: 'leading' })}>
+function Casella({ intent, n, etichetta, colore }: { intent: any, n: string, etichetta: string, colore: any }) {
+  return <Button buttonStyle="plain" intent={intent}>
+    <VStack alignment="leading" spacing={0} modifiers={fondo(C.riquadro, 15, { top: 6, bottom: 7, leading: 8, trailing: 3 }, { maxWidth: 'infinity', alignment: 'leading' })}>
       <Numero n={n} etichetta={etichetta} colore={colore} />
     </VStack>
   </Button>
@@ -532,20 +433,41 @@ function numeri(d: Dati) {
   const art = d.scorte?.dash?.articoli
   const ord = art ? art.filter(a => gg(a.e) <= 3).length : d.scorte?.daOrdinare
   const arr = nArr(d).filter(a => gg(a.d) >= 0 && gg(a.d) <= 14).length
-  return { ord, cont: inPorto(d.container).length, arr }
+  const scad = (d.scorte?.dash?.scad || []).filter(x => gg(x.d) <= 7).length // scadute o entro sette giorni
+  return { scad, ord, cont: inPorto(d.container).length, arr }
 }
 function Caselle({ d }: { d: Dati }) {
-  const { ord, cont, arr } = numeri(d)
-  return <HStack spacing={7}>
-    <Casella pagina="o" n={ord == null ? '–' : String(ord)} etichetta="da ordinare" colore={ord ? C.rossoTesto : C.testo} />
-    <Casella pagina="c" n={d.container ? String(cont) : '–'} etichetta="in porto" colore={cont ? C.azzurro : C.testo} />
-    <Casella pagina="a" n={d.scorte?.dash ? String(arr) : '–'} etichetta="in arrivo" colore={C.testo} />
+  const { ord, cont, arr, scad } = numeri(d), dash = d.scorte?.dash
+  return <HStack spacing={6}>
+    <Casella intent={CambiaPagina({ pagina: 'o' })} n={ord == null ? '–' : String(ord)} etichetta="da ordinare" colore={ord ? C.rossoTesto : C.testo} />
+    <Casella intent={CambiaArrivi({ scheda: 'container' })} n={d.container ? String(cont) : '–'} etichetta="in porto" colore={cont ? C.azzurro : C.testo} />
+    <Casella intent={CambiaArrivi({ scheda: 'sette' })} n={dash ? String(arr) : '–'} etichetta="in arrivo" colore={C.testo} />
+    <Casella intent={CambiaScad({ scheda: 'tutte' })} n={dash ? String(scad) : '–'} etichetta="scadenze" colore={scad ? C.ambra : C.testo} />
+  </HStack>
+}
+// cambio euro dollaro: ultimo valore salvato dalla Dashboard e andamento delle medie mensili
+const virgola = (n: number, c: number) => n.toFixed(c).replace('.', ',')
+function StrisciaCambio({ k }: { k?: Cambio }) {
+  if (!k || !(k.v > 0)) return null
+  const l = [...(k.m || []).slice(-11), k.v], min = Math.min(...l), max = Math.max(...l), alto = (v: number) => max > min ? 5 + (v - min) / (max - min) * 17 : 12
+  const media = (k.m || []).slice(-12).reduce((t, v) => t + v, 0) / Math.max(1, (k.m || []).slice(-12).length)
+  const p = media ? (k.v / media - 1) * 100 : 0, pari = Math.abs(p) < 0.5
+  return <HStack spacing={10} modifiers={fondo(C.riquadro, 15, { leading: 13, trailing: 12 }, { maxWidth: 'infinity', minHeight: 38, maxHeight: 38 })}>
+    <Text font={16} fontWeight="bold" foregroundStyle={C.testo} monospacedDigit lineLimit={1} layoutPriority={1}>{`1 € = ${virgola(k.v, 3)} $`}</Text>
+    <VStack alignment="leading" spacing={0}>
+      <Text font={11} fontWeight="semibold" foregroundStyle={pari ? C.tenue : p > 0 ? C.verde : C.rossoTesto} lineLimit={1}>{pari ? 'nella media' : p > 0 ? 'dollaro basso' : 'dollaro caro'}</Text>
+      <Text font={10.5} foregroundStyle={C.tenue} lineLimit={1}>{k.q ? (gg(k.q) === 0 ? 'di oggi' : `del ${giornoMese(k.q)}`) : ''}</Text>
+    </VStack>
+    <Spacer minLength={0} />
+    <HStack alignment="bottom" spacing={2.5} frame={{ height: 22 }}>
+      {l.map((v, i) => <RoundedRectangle cornerRadius={1.5} fill={i === l.length - 1 ? C.sel : C.barra2} frame={{ width: 5, height: alto(v) }} />)}
+    </HStack>
   </HStack>
 }
 function StrisciaContainer({ c }: { c: DatiContainer | null }) {
   if (!c) return null
   const m = messaggio(c), ko = m.stato === 'urgente'
-  return <Button buttonStyle="plain" intent={CambiaPagina({ pagina: 'c' })}>
+  return <Button buttonStyle="plain" intent={CambiaArrivi({ scheda: 'container' })}>
     <HStack spacing={10} modifiers={fondo(ko ? C.ko : C.riquadro, 15, { top: 8, bottom: 8, leading: 13, trailing: 12 }, { maxWidth: 'infinity' })}>
       <Image systemName="shippingbox" font={16} foregroundStyle={ko ? C.koSu : C.azzurro} />
       <VStack alignment="leading" spacing={1} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
@@ -584,13 +506,14 @@ function Settimana({ d }: { d: Dati }) {
 }
 function saluto() { const h = new Date().getHours(); return h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera' }
 // dove porta una cosa da fare
-function doveVa(t: string) { return /arrivo/i.test(t) ? CambiaPagina({ pagina: 'a' }) : /^(ordina|anticipa)/i.test(t) ? CambiaPagina({ pagina: 'o' }) : CambiaAnalisi({ scheda: 'scadenze' }) }
+function doveVa(t: string) { return /arrivo/i.test(t) ? CambiaPagina({ pagina: 'a' }) : /^(ordina|anticipa)/i.test(t) ? CambiaPagina({ pagina: 'o' }) : CambiaPagina({ pagina: 's' }) }
 function Home({ d }: { d: Dati }) {
   const xl = XL(), dash = d.scorte?.dash, o = new Date(), dd = datiDel(d)
-  const fare = (dash?.fare || []).slice(0, 2), art = articoli(d).slice(0, 2)
+  const fare = (dash?.fare || []).slice(0, 2), art = articoli(d).slice(0, xl && fare.length && d.container && messaggio(d.container).stato === 'urgente' ? 1 : 2)
   return <VStack alignment="leading" spacing={xl ? 8 : 7} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
     <Testata testo={`${saluto()} Filippo`} rossa={dd.vecchi} destra={dd.vecchi ? dd.t : `${GIORNI[o.getDay()].toLowerCase()} ${o.getDate()} ${MESI_L[o.getMonth()]}`} />
     <Caselle d={d} />
+    <StrisciaCambio k={dash?.cambio} />
     {xl ? <Settimana d={d} /> : null}
     {xl && fare.length ? <VStack alignment="leading" spacing={6} modifiers={fondo(C.eroe, 18, { top: 10, bottom: 11, leading: 14, trailing: 12 }, { maxWidth: 'infinity', alignment: 'leading' })}>
       <Text font={13} fontWeight="bold" foregroundStyle="#FFFFFF">Da fare prima di tutto</Text>
@@ -601,7 +524,7 @@ function Home({ d }: { d: Dati }) {
         </VStack>
       </Button>)}
     </VStack> : null}
-    {xl ? <StrisciaContainer c={d.container} /> : null}
+    {xl && d.container && messaggio(d.container).stato === 'urgente' ? <StrisciaContainer c={d.container} /> : null}
     <Text font={12.5} fontWeight="semibold" foregroundStyle={C.azzurro}>Cosa finisce prima</Text>
     {art.length ? <VStack spacing={6}>{art.map(a => <CartaArticolo a={a} />)}</VStack>
       : <Text font={13} foregroundStyle={C.tenue}>{dash ? 'Niente a rischio nei prossimi 45 giorni' : 'Radar in arrivo con il prossimo aggiornamento dei dati'}</Text>}
@@ -672,39 +595,109 @@ function PaginaOrdini({ d }: { d: Dati }) {
   </VStack>
 }
 
-// ---------- Arrivi (merce non in container) ----------
-function RigaArrivo({ a }: { a: Consegna }) {
+// ---------- elenco compatto: un foglio bianco unico, una riga per voce (piu' voci possibile insieme) ----------
+type RigaE = { d: string, nome: string, tag?: string, sotto: CampoE[], destra?: string, colore?: any, tono: Tono, id?: string }
+function Elenco({ righe, alta }: { righe: RigaE[], alta: number }) {
+  return <VStack spacing={0} modifiers={fondo(C.riquadro, 15, { vertical: 3 }, { maxWidth: 'infinity' })}>
+    {righe.map((r, i) => {
+      const [g, m] = giornoMese(r.d).split(' '), col = r.tono === 'ko' ? C.rossoTesto : r.tono === 'wa' ? C.ambra : C.azzurro
+      const riga = <HStack spacing={9} padding={{ leading: 8, trailing: 12 }} frame={{ maxWidth: 'infinity', minHeight: alta, maxHeight: alta, alignment: 'leading' }} contentShape="rect">
+        <VStack spacing={0} frame={{ width: 32 }}>
+          <Text font={16} fontWeight="bold" foregroundStyle={col} monospacedDigit lineLimit={1}>{g}</Text>
+          <Text font={10} fontWeight="medium" foregroundStyle={col} lineLimit={1}>{m}</Text>
+        </VStack>
+        <VStack alignment="leading" spacing={1} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+          <HStack spacing={6}>
+            <Text font={13.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1}>{r.nome}</Text>
+            <Spacer minLength={0} />
+            {r.tag ? <Tag t={r.tag} /> : null}
+          </HStack>
+          <HStack spacing={10}>
+            {r.sotto.filter(c => c[1]).map(([, v, forte]) => <Text font={11.5} fontWeight={forte ? 'semibold' : 'regular'} foregroundStyle={forte ? C.testo : C.tenue} lineLimit={1} layoutPriority={forte ? 1 : 0}>{v}</Text>)}
+            <Spacer minLength={0} />
+            {r.destra ? <Text font={11.5} fontWeight="semibold" foregroundStyle={r.colore || C.tenue} lineLimit={1} layoutPriority={1}>{r.destra}</Text> : null}
+          </HStack>
+        </VStack>
+      </HStack>
+      return <VStack spacing={0}>
+        {i ? <HStack spacing={0} padding={{ leading: 49 }}><Linea /></HStack> : null}
+        {r.id ? <Button buttonStyle="plain" intent={ApriContainer({ id: r.id })}>{riga}</Button> : riga}
+      </VStack>
+    })}
+  </VStack>
+}
+// titolo, data dei dati e, se l'elenco e' lungo, le frecce
+function TestaElenco({ testo, dd, da, per, tot }: { testo: string, dd: { t: string, vecchi: boolean }, da: number, per: number, tot: number }) {
+  return <HStack spacing={7} frame={{ height: 28 }}>
+    <Text font={20} fontWeight="bold" foregroundStyle={C.testo} lineLimit={1}>{testo}</Text>
+    <Spacer minLength={0} />
+    <Text font={12} fontWeight={dd.vecchi ? 'semibold' : 'regular'} foregroundStyle={dd.vecchi ? C.rossoTesto : C.tenue} lineLimit={1}>{dd.t}</Text>
+    {tot > per ? <HStack spacing={5}>
+      {da > 0 ? <TastoPiccolo testo="‹" intent={Scorri({ da: String(Math.max(0, da - per)) })} /> : null}
+      <Text font={12} fontWeight="bold" foregroundStyle={C.azzurro} monospacedDigit lineLimit={1}>{`${Math.floor(da / per) + 1}/${Math.ceil(tot / per)}`}</Text>
+      {da + per < tot ? <TastoPiccolo testo="›" intent={Scorri({ da: String(da + per) })} /> : null}
+    </HStack> : null}
+  </HStack>
+}
+function PaginaElenco({ testo, dd, voci, righe, vuoto }: { testo: string, dd: { t: string, vecchi: boolean }, voci: any[], righe: RigaE[], vuoto: string }) {
+  const xl = XL(), per = xl ? 9 : 5, da = leggiDa() < righe.length ? leggiDa() : 0
+  return <VStack alignment="leading" spacing={xl ? 9 : 7} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
+    <TestaElenco testo={testo} dd={dd} da={da} per={per} tot={righe.length} />
+    {voci.length ? <Barra voci={voci} /> : null}
+    {righe.length ? <Elenco righe={righe.slice(da, da + per)} alta={xl ? 40 : 36} />
+      : <Text font={13.5} foregroundStyle={C.testo} padding={{ top: 4 }}>{vuoto}</Text>}
+    <Spacer minLength={0} />
+  </VStack>
+}
+
+// ---------- Arrivi: merce e container ----------
+function rigaMerce(a: Consegna): RigaE {
   const tardi = gg(a.d) < 0, ko = tardi || ['da sollecitare', 'senza conferma', 'in ritardo'].includes(a.s || ''), ok = !tardi && a.s === 'confermato'
-  const [g, m] = giornoMese(a.d).split(' ')
-  return <Scheda1 bollo={<Bollo su={g} giu={m} tono={ko ? 'ko' : 'ok'} />} nome={a.n} campi={[['', a.f], ['', a.q ? `${mille(a.q)} ${a.u || ''}`.trim() : '', true]]}
-    destra={tardi ? `da ${-gg(a.d)} gg` : a.s || 'previsto'} coloreDestra={ko ? C.rossoTesto : ok ? C.verde : C.ambra} />
+  return { d: a.d, nome: a.n, sotto: [['', a.f], ['', a.q ? `${mille(a.q)} ${a.u || ''}`.trim() : '', true]], tono: ko ? 'ko' : 'ok',
+    destra: tardi ? `da ${-gg(a.d)} gg` : a.s || 'previsto', colore: ko ? C.rossoTesto : ok ? C.verde : C.ambra }
+}
+function rigaContainer(a: Arrivo): RigaE {
+  const n = gg(a.eta)
+  return { d: a.eta, id: a.container, nome: [a.fornitore, a.prodotto].filter(Boolean).join(', ') || a.container, tag: a.etaSpostata ? tagEta(true, giorniSpost(a)) : '',
+    sotto: [['', a.container], ['', a.porto]], tono: a.etaSpostata ? 'wa' : 'ok', destra: n > 0 ? `tra ${n} gg` : 'in porto', colore: n > 0 ? C.tenue : C.azzurro }
 }
 function PaginaArrivi({ d }: { d: Dati }) {
   if (!d.scorte?.dash) return <Vuoto testo="Arrivi disponibili dal prossimo aggiornamento dei dati" />
-  const t = nArr(d), sc = leggiSchedaArrivi(), dd = datiDel(d)
-  const L = { ritardo: t.filter(a => gg(a.d) < 0), sette: t.filter(a => gg(a.d) >= 0 && gg(a.d) <= 14), dopo: t.filter(a => gg(a.d) > 14) }
-  const l = L[sc], per = XL() ? 6 : 3, da = leggiDa() < l.length ? leggiDa() : 0, righe = l.slice(da, da + per)
-  return <VStack alignment="leading" spacing={9} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    <Testata testo="Arrivi" destra={dd.t} rossa={dd.vecchi} />
-    <Barra voci={[
-      { testo: 'In ritardo', n: String(L.ritardo.length), colore: L.ritardo.length ? C.rossoTesto : C.tenue, sel: sc === 'ritardo', intent: CambiaArrivi({ scheda: 'ritardo' }) },
-      { testo: '14 giorni', n: String(L.sette.length), sel: sc === 'sette', intent: CambiaArrivi({ scheda: 'sette' }) },
-      { testo: 'Più avanti', n: String(L.dopo.length), sel: sc === 'dopo', intent: CambiaArrivi({ scheda: 'dopo' }) },
-    ]} />
-    <VStack spacing={6}>
-      {righe.length ? righe.map(x => <RigaArrivo a={x} />)
-        : <Text font={13.5} foregroundStyle={C.testo}>{sc === 'ritardo' ? 'Nessuna consegna in ritardo' : 'Nessuna consegna prevista'}</Text>}
-    </VStack>
-    <Spacer />
-    <Pagine da={da} per={per} tot={l.length} />
-  </VStack>
+  const ap = containerAperto(d.container)
+  if (ap) return ap
+  const t = nArr(d), sc = leggiSchedaArrivi(), cont = ordina(d.container?.arrivi || [])
+  const L: Record<string, RigaE[]> = {
+    ritardo: t.filter(a => gg(a.d) < 0).map(rigaMerce), sette: t.filter(a => gg(a.d) >= 0 && gg(a.d) <= 14).map(rigaMerce),
+    dopo: t.filter(a => gg(a.d) > 14).map(rigaMerce), container: cont.map(rigaContainer),
+  }
+  const agg = d.container?.aggiornato
+  const dd = sc === 'container' ? { t: agg ? `agg. ${quandoAgg(agg)}` : '', vecchi: orePassate(agg) > 72 } : datiDel(d)
+  const voce = (k: string, testo: string, colore?: any) => ({ testo, n: String(L[k].length), colore, sel: sc === k, intent: CambiaArrivi({ scheda: k }) })
+  return <PaginaElenco testo="Arrivi" dd={dd} righe={L[sc]}
+    voci={[voce('ritardo', 'Ritardo', L.ritardo.length ? C.rossoTesto : C.tenue), voce('sette', '14 giorni'), voce('dopo', 'Dopo'), voce('container', 'Container')]}
+    vuoto={sc === 'ritardo' ? 'Nessuna consegna in ritardo' : sc === 'container' ? 'Nessun container in viaggio' : 'Nessuna consegna prevista'} />
+}
+
+// ---------- Scadenze: contratti, offerte e bandi ----------
+function rigaScadenza(x: Scadenza): RigaE {
+  const n = gg(x.d), dis = x.k === 'disdetta'
+  return { d: x.d, nome: x.t, tag: dis ? 'Disdetta' : '', sotto: [['', x.s]], tono: n <= 7 ? (n < 0 ? 'ko' : 'wa') : 'ok',
+    destra: n < 0 ? 'scaduta' : n === 0 ? 'oggi' : n === 1 ? 'domani' : `tra ${n} gg`, colore: n < 0 ? C.rossoTesto : n <= 7 ? C.ambra : C.tenue }
+}
+function PaginaScadenze({ d }: { d: Dati }) {
+  if (!d.scorte?.dash) return <Vuoto testo="Scadenze disponibili dal prossimo aggiornamento dei dati" />
+  const t = [...(d.scorte.dash.scad || [])].sort((x, y) => x.d.localeCompare(y.d)), sc = leggiScad()
+  const di = (k: string) => k === 'tutte' || !t.some(x => x.g) ? t : t.filter(x => x.g === k)
+  return <PaginaElenco testo="Scadenze" dd={datiDel(d)} righe={di(sc).map(rigaScadenza)}
+    voci={!t.some(x => x.g) ? [] : ([['tutte', 'Tutte'], ['contratti', 'Contratti'], ['offerte', 'Offerte'], ['bandi', 'Bandi']] as [string, string][]).map(([k, testo]) => ({ testo, n: String(di(k).length), sel: sc === k, intent: CambiaScad({ scheda: k }) }))}
+    vuoto="Nessuna scadenza vicina" />
 }
 
 // ---------- Analisi ----------
 function PaginaAnalisi({ d }: { d: Dati }) {
   const dash = d.scorte?.dash, A = dash?.ana, sc = leggiAnalisi(), dd = datiDel(d), xl = XL()
   if (!dash || !A) return <Vuoto testo="Analisi disponibili dal prossimo aggiornamento dei dati" />
-  const voci = ([['consumi', 'Consumi'], ['budget', 'Budget'], ['scadenze', 'Scadenze']] as [string, string][]).map(([k, t]) => ({ testo: t, sel: sc === k, intent: CambiaAnalisi({ scheda: k }) }))
+  const voci = ([['consumi', 'Consumi'], ['budget', 'Budget']] as [string, string][]).map(([k, t]) => ({ testo: t, sel: sc === k, intent: CambiaAnalisi({ scheda: k }) }))
   let corpo: any = null
   if (sc === 'consumi' && A.kg) {
     const k = A.kg, pc = k.b > 0 ? Math.round((k.c / k.b - 1) * 100) : 0
@@ -729,7 +722,7 @@ function PaginaAnalisi({ d }: { d: Dati }) {
         })}
       </VStack>
     </VStack>
-  } else if (sc === 'budget') {
+  } else {
     const l = (A.camb || []).slice(0, xl ? 8 : 5)
     corpo = <VStack alignment="leading" spacing={7} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
       <Titoletto testo="Budget ritoccato in una settimana" />
@@ -742,14 +735,6 @@ function PaginaAnalisi({ d }: { d: Dati }) {
         <Text font={14} fontWeight="bold" foregroundStyle={x.p > 0 ? C.ambra : C.azzurro} monospacedDigit>{!x.da ? 'nuovo' : x.p > 300 ? 'molto di più' : `${x.p > 0 ? '+' : '−'}${Math.abs(x.p)}%`}</Text>
       </HStack>) : <Text font={13.5} foregroundStyle={C.testo}>Nessun cambiamento importante</Text>}
     </VStack>
-  } else {
-    const l = (dash.scad || []).slice(0, xl ? 7 : 4)
-    corpo = <VStack alignment="leading" spacing={6} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-      {l.length ? l.map(x => { const n = gg(x.d), [g, m] = giornoMese(x.d).split(' ')
-        return <Scheda1 bollo={<Bollo su={g} giu={m} tono={n < 0 ? 'ko' : n <= 7 ? 'wa' : 'ok'} />} nome={x.t} campi={[['', x.s]]}
-          destra={n < 0 ? 'scaduta' : n === 0 ? 'oggi' : `tra ${n} gg`} coloreDestra={n < 0 ? C.rossoTesto : n <= 7 ? C.ambra : C.tenue} /> })
-        : <Text font={13.5} foregroundStyle={C.testo} padding={{ top: 8 }}>Nessuna scadenza vicina</Text>}
-    </VStack>
   }
   return <VStack alignment="leading" spacing={10} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
     {xl ? <Testata testo="Analisi" destra={dd.t} rossa={dd.vecchi} /> : null}
@@ -761,10 +746,10 @@ function PaginaAnalisi({ d }: { d: Dati }) {
 
 // ---------- tasti in basso ----------
 function Menu({ d, pagina }: { d: Dati, pagina: Pagina }) {
-  const { ord, cont } = numeri(d)
+  const { ord, scad } = numeri(d)
   return <HStack spacing={3} modifiers={fondo(C.riquadro, 18, 3, { maxWidth: 'infinity' })}>
     {PAGINE.map(([k, nome, icona]) => {
-      const sel = pagina === k, n = k === 'o' ? ord : k === 'c' ? cont : 0
+      const sel = pagina === k, n = k === 'o' ? ord : k === 's' ? scad : 0
       return <Button buttonStyle="plain" intent={CambiaPagina({ pagina: k })}>
         <VStack spacing={2} modifiers={fondo(sel ? C.sel : C.riquadro, 15, 0, { maxWidth: 'infinity', minHeight: 44, maxHeight: 44 })}>
           <HStack spacing={3} frame={{ height: 18 }}>
@@ -812,7 +797,7 @@ async function disegna() {
   else if (fam === 'systemSmall') corpo = <Piccolo d={d} />
   else if (fam === 'systemMedium') corpo = <Medio d={d} />
   else corpo = <VStack alignment="leading" spacing={10} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }}>
-    {pagina === 'o' ? <PaginaOrdini d={d} /> : pagina === 'c' ? <PaginaContainer c={d.container} /> : pagina === 'a' ? <PaginaArrivi d={d} /> : pagina === 'n' ? <PaginaAnalisi d={d} /> : <Home d={d} />}
+    {pagina === 'o' ? <PaginaOrdini d={d} /> : pagina === 'a' ? <PaginaArrivi d={d} /> : pagina === 's' ? <PaginaScadenze d={d} /> : pagina === 'n' ? <PaginaAnalisi d={d} /> : <Home d={d} />}
     <Menu d={d} pagina={pagina} />
   </VStack>
 
