@@ -8,3 +8,5 @@ Script per l'app [Scripting](https://apps.apple.com/app/id6479691128) (iPhone e 
 - `Acquisti/` – mini Dashboard acquisti con cinque pagine e tasti in basso: Home, Ordini (materie prime e imballi in ordine di urgenza, scheda dell'articolo con grafico), Container (Oggi / In viaggio / Spostati e scheda del container), Arrivi, Analisi (consumi e budget, scadenze). Colori della Dashboard, sempre chiari. Formati piccolo, medio, grande e pagina intera
 
 Gli indirizzi dei dati non sono nel codice: si inseriscono una volta dal pannello di ogni script (tocca ▶).
+
+`pacchetti/` – Acquisti e DaFare pronti da importare in Scripting (da rifare a ogni nuova versione).
