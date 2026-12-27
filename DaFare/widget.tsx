@@ -1,5 +1,6 @@
-// Widget "Da fare" 2.0 – lista aggiornata dai riepiloghi del mattino e della sera
-// La cosa più urgente sta nel riquadro blu con il tasto Fatto; ogni altra voce ha il suo riquadro.
+// Widget "Da fare" 2.1 – lista aggiornata dai riepiloghi del mattino e della sera
+// Una lista sola, come i Promemoria: cerchio e titolo, più voci possibile insieme, le urgenti in cima col cerchio rosso.
+// Se le voci sono poche c'è posto anche per il dettaglio sotto al titolo.
 // Tocca una voce per aprire il dettaglio dentro il widget, ritoccala per chiuderlo. Il cerchio la segna come fatta.
 // I riquadri in alto sono filtri: ritoccali per tornare a tutte. Colori sempre chiari, anche con l'iPhone in modalità scura.
 import { VStack, HStack, Text, Image, Spacer, Button, Widget, RoundedRectangle, gradient, modifiers } from 'scripting'
@@ -9,10 +10,9 @@ import { carica, fatti, pulisci, daInviare, inviaFatti, ordina, tipo, gruppoDi, 
 const sfuma = (colors: string[], startPoint: string, endPoint: string) => gradient('linear', { colors, startPoint, endPoint } as any)
 const C: any = {
   sfondo: sfuma(['#BBD7F8', '#F0F6FF', '#DCE7FC'], 'topTrailing', 'bottomLeading'),
-  eroe: sfuma(['#26358C', '#3152B8', '#4F83D2'], 'topLeading', 'bottomTrailing'),
   riquadro: '#FFFFFF', blu: '#26358C', bianco: '#FFFFFF',
   testo: '#141C49', secondario: '#4F5D86', terziario: '#4F5D86', spento: '#9FB0D0',
-  vuota: '#C9D9F4', rosso: '#B3281F', verde: '#086A4A', spunta: '#1F9E70',
+  vuota: '#C9D9F4', rosso: '#B3281F', verde: '#086A4A', spunta: '#1F9E70', linea: '#E3EAF7',
 }
 // colore del cerchio, per gruppo
 const CERCHIO: any = { urgenti: '#D8382E', ordinare: '#F0A51F', fare: '#4B86EA', seguire: '#8A99BC' }
@@ -26,8 +26,9 @@ function fondo(colore: any, raggio: number, margine: any, misura?: any) {
 
 type Riga = { v: Voce, fatta: boolean }
 
-// prepara tutto: conti, gruppi, elenco filtrato e pagina
-function prepara(d: Dati, perPagina: number, filtro: string) {
+// prepara tutto: conti, gruppi, elenco filtrato e pagina.
+// strette = voci che ci stanno col solo titolo; larghe = voci che ci stanno anche col dettaglio; vicine = voci accanto a quella aperta
+function prepara(d: Dati, filtro: string, strette: number, larghe: number, vicine: number) {
   pulisci(d)
   const f = fatti()
   const tutte = ordina(d.voci || [])
@@ -36,14 +37,12 @@ function prepara(d: Dati, perPagina: number, filtro: string) {
   const elenco: Riga[] = filtro === 'fatte'
     ? chiuse.map(v => ({ v, fatta: true }))
     : [...aperte.filter(dentro).map(v => ({ v, fatta: false })), ...chiuse.filter(dentro).map(v => ({ v, fatta: true }))]
-  const pagine = Math.max(1, Math.ceil(elenco.length / perPagina))
+  const pagine = Math.max(1, Math.ceil(elenco.length / strette))
   const p = Math.min(pagina(), pagine - 1)
-  const vis = elenco.slice(p * perPagina, (p + 1) * perPagina)
-  const id = aperta()
-  return {
-    tutte, aperte, chiuse, filtro, pagine, p, vis, totale: elenco.length, primo: p * perPagina + 1,
-    ap: vis.some(r => r.v.id === id) ? id : '',   // voce aperta, solo se è in questa pagina
-  }
+  let vis = elenco.slice(p * strette, (p + 1) * strette)
+  const id = aperta(), i = vis.findIndex(r => r.v.id === id)   // voce aperta, solo se è in questa pagina
+  if (i >= 0) { const n = vicine + 1, da = Math.max(0, Math.min(i - Math.floor(vicine / 2), vis.length - n)); vis = vis.slice(da, da + n) }
+  return { tutte, aperte, chiuse, filtro, pagine, p, vis, ap: i >= 0 ? id : '', larga: i < 0 && elenco.length <= larghe }
 }
 type S = ReturnType<typeof prepara>
 
@@ -57,27 +56,31 @@ function Barra({ fatte, totale }: { fatte: number, totale: number }) {
   </HStack>
 }
 
-function Freccia({ verso, s, piccola = false }: { verso: number, s: S, piccola?: boolean }) {
+function Freccia({ verso, s }: { verso: number, s: S }) {
   const attiva = verso < 0 ? s.p > 0 : s.p < s.pagine - 1
   const icona = <Image systemName={verso < 0 ? 'chevron.left' : 'chevron.right'} font={12} fontWeight="bold"
-    foregroundStyle={attiva ? C.blu : C.spento} modifiers={fondo(C.riquadro, 13, 0, piccola ? { width: 32, height: 24 } : { width: 46, height: 26 })} />
+    foregroundStyle={attiva ? C.blu : C.spento} modifiers={fondo(C.riquadro, 13, 0, { width: 34, height: 24 })} />
   return attiva ? <Button buttonStyle="plain" intent={CambiaPagina({ pagina: s.p + verso })}>{icona}</Button> : icona
 }
 
-function Testa({ s, d, frecce = false }: { s: S, d: Dati, frecce?: boolean }) {
-  return <HStack spacing={8}>
-    <Text font={frecce ? 17 : 20} fontWeight="bold" foregroundStyle={C.testo} lineLimit={1} minScaleFactor={0.8}>{d.fonte === 'sera' ? 'Da fare domani' : 'Da fare oggi'}</Text>
+function Testa({ s, d }: { s: S, d: Dati }) {
+  return <HStack spacing={8} frame={{ height: 24 }}>
+    <Text font={18} fontWeight="bold" foregroundStyle={C.testo} lineLimit={1} minScaleFactor={0.8}>{d.fonte === 'sera' ? 'Da fare domani' : 'Da fare oggi'}</Text>
     <Spacer minLength={0} />
     <Text font={12} foregroundStyle={C.secondario} lineLimit={1}>{`${s.chiuse.length} di ${s.tutte.length} fatte`}</Text>
-    {frecce && s.pagine > 1 ? <HStack spacing={4}><Freccia verso={-1} s={s} piccola /><Freccia verso={1} s={s} piccola /></HStack> : null}
+    {s.pagine > 1 ? <HStack spacing={5}>
+      <Freccia verso={-1} s={s} />
+      <Text font={12} fontWeight="bold" foregroundStyle={C.blu} monospacedDigit lineLimit={1}>{`${s.p + 1}/${s.pagine}`}</Text>
+      <Freccia verso={1} s={s} />
+    </HStack> : null}
   </HStack>
 }
 
 // filtri: numero grande e nome sotto
 function Filtro({ k, nome, n, colore, scelto }: { k: string, nome: string, n: number, colore: any, scelto: boolean }) {
   return <Button buttonStyle="plain" intent={CambiaVista({ vista: k })}>
-    <VStack spacing={0} modifiers={fondo(scelto ? C.blu : C.riquadro, 13, { horizontal: 2 }, { maxWidth: 'infinity', minHeight: 45, maxHeight: 45 })}>
-      <Text font={18} fontWeight="bold" foregroundStyle={scelto ? C.bianco : colore} monospacedDigit lineLimit={1}>{String(n)}</Text>
+    <VStack spacing={0} modifiers={fondo(scelto ? C.blu : C.riquadro, 13, { horizontal: 2 }, { maxWidth: 'infinity', minHeight: 41, maxHeight: 41 })}>
+      <Text font={16} fontWeight="bold" foregroundStyle={scelto ? C.bianco : colore} monospacedDigit lineLimit={1}>{String(n)}</Text>
       <Text font={10.5} fontWeight="semibold" foregroundStyle={scelto ? C.bianco : C.secondario} lineLimit={1} minScaleFactor={0.7}>{nome}</Text>
     </VStack>
   </Button>
@@ -93,61 +96,52 @@ function Filtri({ s }: { s: S }) {
 }
 
 // dati della voce aperta, ognuno con la sua etichetta
-function Campi({ v, colore, tenue, colonna = false }: { v: Voce, colore: any, tenue: any, colonna?: boolean }) {
+function Campi({ v }: { v: Voce }) {
   const da = aperto(v.da)
   const campi = [['Tipo', tipo(v).nome], ['In lista', da === 'nuovo' ? 'da oggi' : da]].filter(c => c[1])
-  return <HStack spacing={16} padding={{ top: 3 }}>
-    {campi.map(([e, t]) => {
-      const a = <Text font={11.5} foregroundStyle={tenue} lineLimit={1}>{e}</Text>
-      const b = <Text font={11.5} fontWeight="semibold" foregroundStyle={colore} lineLimit={1}>{t}</Text>
-      return colonna ? <VStack alignment="leading" spacing={0}>{a}{b}</VStack> : <HStack spacing={4}>{a}{b}</HStack>
-    })}
+  return <HStack spacing={12} padding={{ top: 3 }}>
+    {campi.map(([e, t]) => <HStack spacing={4}>
+      <Text font={11} foregroundStyle={C.secondario} lineLimit={1} minScaleFactor={0.8}>{e}</Text>
+      <Text font={11} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={1} minScaleFactor={0.8}>{t}</Text>
+    </HStack>)}
     <Spacer minLength={0} />
   </HStack>
 }
 
-// riquadro blu: la prima da fare (aperta: testo a tutta larghezza e tasto Fatto sotto)
-function Eroe({ v, apri, stretto }: { v: Voce, apri: boolean, stretto: boolean }) {
-  const testo = <Button buttonStyle="plain" intent={ApriVoce({ id: v.id })}>
-    <VStack alignment="leading" spacing={3} contentShape="rect" frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-      {stretto ? null : <Text font={12.5} fontWeight="semibold" foregroundStyle={C.bianco} lineLimit={1}>La prima da fare</Text>}
-      <Text font={apri ? 16 : stretto ? 14 : 18} fontWeight="bold" foregroundStyle={C.bianco} lineLimit={apri ? 3 : 1} minScaleFactor={0.8}>{v.testo}</Text>
-      {v.dettaglio && !stretto ? <Text font={12.5} foregroundStyle={C.bianco} lineLimit={apri ? 6 : 1}>{v.dettaglio}</Text> : null}
-    </VStack>
-  </Button>
-  const fatto = <Button buttonStyle="plain" intent={SegnaFatto({ id: v.id })}>
-    <Text font={13} fontWeight="bold" foregroundStyle={C.blu} lineLimit={1} modifiers={fondo(C.bianco, 16, { horizontal: 15 }, { height: stretto ? 26 : 32 })}>Fatto</Text>
-  </Button>
-  const riquadro = fondo(C.eroe, 18, { top: stretto ? 7 : 11, bottom: stretto ? 7 : 12, leading: 14, trailing: 14 }, { maxWidth: 'infinity', alignment: 'leading' })
-  return apri
-    ? <VStack alignment="leading" spacing={4} modifiers={riquadro}>
-        {testo}
-        <HStack spacing={12}><Campi v={v} colore={C.bianco} tenue={C.bianco} colonna />{fatto}</HStack>
-      </VStack>
-    : <HStack alignment={stretto ? 'center' : 'bottom'} spacing={12} modifiers={riquadro}>{testo}{fatto}</HStack>
-}
-
-// una voce: il cerchio la segna come fatta, il resto del riquadro apre il dettaglio.
-// righe = quante righe di titolo e di dettaglio mostrare quando è aperta. Quando una voce è aperta le altre si stringono al solo titolo, così restano tutte visibili.
-function RigaVoce({ r, apri, stretta, alta, righe, campi = true }: { r: Riga, apri: boolean, stretta: boolean, alta: number, righe: [number, number], campi?: boolean }) {
+// una voce: il cerchio la segna come fatta, il titolo apre il dettaglio.
+// righe = quante righe di titolo e di dettaglio mostrare quando è aperta
+type Misure = { alta: number, larga: number, righe: [number, number], campi: boolean }
+function RigaVoce({ r, apri, larga, m }: { r: Riga, apri: boolean, larga: boolean, m: Misure }) {
   const { v, fatta } = r
-  const h = stretta ? 29 : alta
-  const misura = apri ? { maxWidth: 'infinity', minHeight: alta, alignment: 'leading' } : { maxWidth: 'infinity', minHeight: h, maxHeight: h, alignment: 'leading' }
-  return <HStack spacing={4} alignment={apri ? 'top' : 'center'} modifiers={fondo(C.riquadro, 15, { leading: 4, trailing: 12, vertical: apri ? 7 : 0 }, misura)}>
+  const h = larga ? m.larga : m.alta
+  return <HStack spacing={2} alignment={apri ? 'top' : 'center'} padding={{ trailing: 12, vertical: apri ? 4 : 0 }}
+    frame={apri ? { maxWidth: 'infinity', alignment: 'leading' } : { maxWidth: 'infinity', minHeight: h, maxHeight: h, alignment: 'leading' }}>
     <Button buttonStyle="plain" intent={SegnaFatto({ id: v.id })}>
-      <Image systemName={fatta ? 'checkmark.circle.fill' : 'circle'} font={stretta ? 18 : 22} contentShape="rect"
-        foregroundStyle={fatta ? C.spunta : CERCHIO[gruppoDi(v)]} frame={{ width: 38, height: Math.min(h, 38) }} />
+      <Image systemName={fatta ? 'checkmark.circle.fill' : 'circle'} font={larga ? 21 : 18} contentShape="rect"
+        foregroundStyle={fatta ? C.spunta : CERCHIO[gruppoDi(v)]} frame={{ width: 40, height: apri ? 24 : h }} />
     </Button>
     <Button buttonStyle="plain" intent={ApriVoce({ id: v.id })}>
-      <VStack alignment="leading" spacing={apri ? 3 : 1} contentShape="rect" padding={{ top: apri ? 3 : 0 }} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+      <VStack alignment="leading" spacing={apri ? 3 : 1} contentShape="rect" padding={{ top: apri ? 3 : 0 }}
+        frame={apri ? { maxWidth: 'infinity', alignment: 'leading' } : { maxWidth: 'infinity', minHeight: h, maxHeight: h, alignment: 'leading' }}>
         {fatta
-          ? <Text font={13.5} fontWeight="medium" foregroundStyle={C.secondario} strikethrough="systemGray" lineLimit={apri ? righe[0] : 1}>{v.testo}</Text>
-          : <Text font={13.5} fontWeight="semibold" foregroundStyle={C.testo} lineLimit={apri ? righe[0] : 1}>{v.testo}</Text>}
-        {stretta ? null : <Text font={apri ? 12.5 : 11.5} foregroundStyle={C.secondario} lineLimit={apri ? righe[1] : 1}>{v.dettaglio || (apri ? 'Nessun altro dettaglio' : tipo(v).nome)}</Text>}
-        {apri && campi ? <Campi v={v} colore={C.testo} tenue={C.secondario} /> : null}
+          ? <Text font={13.5} foregroundStyle={C.secondario} strikethrough="systemGray" lineLimit={apri ? m.righe[0] : 1}>{v.testo}</Text>
+          : <Text font={13.5} fontWeight={apri ? 'bold' : 'medium'} foregroundStyle={C.testo} lineLimit={apri ? m.righe[0] : 1}>{v.testo}</Text>}
+        {apri || larga ? <Text font={apri ? 12.5 : 11.5} foregroundStyle={C.secondario} lineLimit={apri ? m.righe[1] : 1}>{v.dettaglio || (apri ? 'Nessun altro dettaglio' : tipo(v).nome)}</Text> : null}
+        {apri && m.campi ? <Campi v={v} /> : null}
       </VStack>
     </Button>
   </HStack>
+}
+
+// la lista: un foglio bianco unico, con una linea sottile fra una voce e l'altra
+function Foglio({ s, m }: { s: S, m: Misure }) {
+  if (!s.vis.length) return <Vuoto s={s} />
+  return <VStack spacing={0} modifiers={fondo(C.riquadro, 15, { vertical: 3 }, { maxWidth: 'infinity' })}>
+    {s.vis.map((r, i) => <VStack spacing={0}>
+      {i ? <HStack spacing={0} padding={{ leading: 42 }}><RoundedRectangle cornerRadius={0} fill={C.linea} frame={{ maxWidth: 'infinity', height: 1 }} /></HStack> : null}
+      <RigaVoce r={r} apri={r.v.id === s.ap} larga={s.larga} m={m} />
+    </VStack>)}
+  </VStack>
 }
 
 function Vuoto({ s }: { s: S }) {
@@ -163,7 +157,7 @@ function Vuoto({ s }: { s: S }) {
 const PIENO: any = { maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }
 
 function Piccolo({ d }: { d: Dati }) {
-  const s = prepara(d, 1, 'tutte')
+  const s = prepara(d, 'tutte', 1, 0, 0)
   const prima = s.aperte[0]
   return <VStack alignment="leading" spacing={6} frame={PIENO}>
     <HStack alignment="lastTextBaseline" spacing={4}>
@@ -178,40 +172,25 @@ function Piccolo({ d }: { d: Dati }) {
   </VStack>
 }
 
-// medio: due voci per pagina, senza filtri; la voce aperta prende tutto lo spazio
+// medio: quattro voci, senza filtri; la voce aperta prende tutto lo spazio
 function Medio({ d }: { d: Dati }) {
-  const s = prepara(d, 2, 'tutte')
-  const righe = s.ap ? s.vis.filter(r => r.v.id === s.ap) : s.vis
-  return <VStack alignment="leading" spacing={7} frame={PIENO}>
-    <Testa s={s} d={d} frecce />
-    {righe.length ? righe.map(r => <RigaVoce r={r} apri={r.v.id === s.ap} stretta={false} alta={46} righe={[2, 3]} campi={false} />) : <Vuoto s={s} />}
+  const s = prepara(d, 'tutte', 4, 2, 0)
+  return <VStack alignment="leading" spacing={5} frame={PIENO}>
+    <Testa s={s} d={d} />
+    <Foglio s={s} m={{ alta: 23, larga: 45, righe: [2, 3], campi: false }} />
     <Spacer minLength={0} />
   </VStack>
 }
 
-// grande (3 voci) e pagina intera (6 voci, la prima nel riquadro blu)
+// grande (9 voci) e pagina intera (15 voci)
 function Lista({ d, intera }: { d: Dati, intera: boolean }) {
-  const s = prepara(d, intera ? 6 : 3, vista())
-  const prima = intera && s.p === 0 && s.vis[0] && !s.vis[0].fatta ? s.vis[0].v : null
-  const righe = prima ? s.vis.slice(1) : s.vis
-  return <VStack alignment="leading" spacing={9} frame={PIENO}>
+  const s = intera ? prepara(d, vista(), 15, 9, 8) : prepara(d, vista(), 9, 5, 4)
+  return <VStack alignment="leading" spacing={7} frame={PIENO}>
     <Testa s={s} d={d} />
     {intera ? <Barra fatte={s.chiuse.length} totale={s.tutte.length} /> : null}
     <Filtri s={s} />
-    {prima ? <Eroe v={prima} apri={s.ap === prima.id} stretto={!!s.ap && s.ap !== prima.id} /> : null}
-    {righe.length
-      ? <VStack spacing={6}>{righe.map(r => <RigaVoce r={r} apri={r.v.id === s.ap} stretta={!!s.ap && r.v.id !== s.ap} alta={intera ? 51 : 46} righe={intera ? [3, 6] : [2, 4]} />)}</VStack>
-      : prima ? null : <Vuoto s={s} />}
+    <Foglio s={s} m={intera ? { alta: 27, larga: 44, righe: [3, 6], campi: true } : { alta: 26, larga: 46, righe: [2, 4], campi: true }} />
     <Spacer minLength={0} />
-    {s.pagine > 1
-      ? <HStack>
-          <Freccia verso={-1} s={s} />
-          <Spacer />
-          <Text font={12} fontWeight="medium" foregroundStyle={C.secondario} monospacedDigit>{`${s.primo}–${s.primo + s.vis.length - 1} di ${s.totale}`}</Text>
-          <Spacer />
-          <Freccia verso={1} s={s} />
-        </HStack>
-      : null}
   </VStack>
 }
 
