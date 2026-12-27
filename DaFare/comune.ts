@@ -172,6 +172,11 @@ export function gruppoDi(v: Voce): string {
 const FILTRI = ['tutte', 'urgenti', 'ordinare', 'fare', 'seguire', 'fatte']
 export function vista(): string { const v = leggi("dafare-vista") || 'tutte'; return FILTRI.includes(v) ? v : 'tutte' }
 export function pagina(): number { const n = parseInt(leggi("dafare-pagina") || "0", 10); return isNaN(n) ? 0 : n }
-// toccare il riquadro già scelto torna a "tutte"
-export function scriviVista(v: string) { scrivi("dafare-vista", vista() === v ? 'tutte' : v); scrivi("dafare-pagina", "0") }
-export function scriviPagina(n: number) { scrivi("dafare-pagina", String(Math.max(0, n))) }
+// toccare il riquadro già scelto torna a "tutte"; cambiando filtro o pagina la voce aperta si chiude
+export function scriviVista(v: string) { scrivi("dafare-vista", vista() === v ? 'tutte' : v); scrivi("dafare-pagina", "0"); chiudiVoce() }
+export function scriviPagina(n: number) { scrivi("dafare-pagina", String(Math.max(0, n))); chiudiVoce() }
+
+// ---------- voce aperta (dettaglio dentro il widget) ----------
+export function aperta(): string { const v = leggi("dafare-aperta") || ""; return v === "-" ? "" : v }
+export function chiudiVoce() { scrivi("dafare-aperta", "-") }
+export function apriVoce(id: string) { scrivi("dafare-aperta", aperta() === id ? "-" : id) }
