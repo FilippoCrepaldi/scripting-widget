@@ -1,6 +1,6 @@
 // widget.tsx – Calendario: ora, data, meteo, impegni e pulsanti
-// Senza parametro (medio, grande, pagina intera): grafica 2.0, chiara come Acquisti e DaFare.
-//   Riquadro blu = prossimo impegno; tocca un giorno per i suoi impegni, un impegno per il dettaglio, il meteo per le previsioni.
+// Senza parametro (medio, grande, pagina intera): grafica 3.0, chiara: ora molto grande, un colore per ogni giorno, icona e colore secondo il tipo di impegno.
+//   Riquadro pieno (pagina intera) = prossimo impegno; tocca un giorno per i suoi impegni, un impegno per il dettaglio, il meteo per le previsioni.
 // Parametro, vecchi disegni: medio 1 Ora gigante, 3 Striscia; grande 4 Cruscotto, 5 Settimana, 6 il grande fino alla 1.5.1
 import {
   VStack, HStack, ZStack, Text, Image, Spacer, DateLabel, Button, Link, Gauge,
@@ -57,13 +57,13 @@ function Ora({ size }: { size: number }) {
 // Larghezze in proporzione alla dimensione del carattere: "HH:MM" misura circa 2,74 volte, una cifra circa 0,62.
 // Si lascia un piccolo margine dopo l'ultima cifra: lì i ":" dei secondi sono ancora vuoti.
 const ORAMIN = 2.85, CIFRA = 0.62 // misurate sull'iPhone
-function Ritaglio({ size, inizio, colore, peso }: { size: number, inizio: boolean, colore: string, peso: string }) {
+function Ritaglio({ size, inizio, colore, peso, alto = 1.2 }: { size: number, inizio: boolean, colore: string, peso: string, alto?: number }) {
   // Tra le 00:00 e le 00:59 il timer è "MM:SS": all'inizio ci sono solo i minuti (2 cifre), l'ora "0:" la scrive OraESecondi
   const larghezza = !inizio ? size * 2 * CIFRA + 1 : notte ? size * (notte1 ? 1 : 2) * CIFRA + 1 : size * (ORAMIN - (ora.getHours() < 10 ? CIFRA : 0))
   // Sulla Home il timer occupa uno spazio molto più largo delle cifre e si mette al centro:
   // gli diamo noi una larghezza fissa e lo allineamo a sinistra (ore) o a destra (secondi), poi ritagliamo.
   const al = inizio ? 'leading' : 'trailing'
-  return <HStack frame={{ width: larghezza, height: size * 1.2, alignment: al }} clipped>
+  return <HStack frame={{ width: larghezza, height: size * alto, alignment: al }} clipped>
     <DateLabel date={mezzanotte} style="timer" font={size} fontWeight={peso as any} monospacedDigit
       foregroundStyle={colore} lineLimit={1} multilineTextAlignment={al}
       frame={{ width: size * 5, alignment: al }} />
@@ -202,14 +202,12 @@ function emojiMeteo(nome: string): string {
   if (/sun/.test(n)) return '☀️'
   return '☁️'
 }
-// ---------- grafica 2.0 (medio, grande, pagina intera) ----------
+// ---------- grafica 3.0 (medio, grande, pagina intera) ----------
 const sfuma = (colors: string[], startPoint: string, endPoint: string) => gradient('linear', { colors, startPoint, endPoint } as any)
-// Colori della Dashboard, sempre chiari anche con l'iPhone in modalità scura (scelta di Filippo)
+// Sempre chiari anche con l'iPhone in modalità scura (scelta di Filippo)
 const N: any = {
-  sfondo: sfuma(['#BBD7F8', '#F0F6FF', '#DCE7FC'], 'topTrailing', 'bottomLeading'),
-  eroe: sfuma(['#26358C', '#3152B8', '#4F83D2'], 'topLeading', 'bottomTrailing'),
-  riquadro: '#FFFFFF', blu: '#26358C', bianco: '#FFFFFF', testo: '#141C49', tenue: '#4F5D86',
-  azzurro: '#2747B5', punto: '#4B86EA', casella: '#DFE9FB',
+  sfondo: sfuma(['#FFFFFF', '#FFFFFF', '#F6F7FB'], 'topTrailing', 'bottomLeading'),
+  riquadro: '#F0F2F8', bianco: '#FFFFFF', testo: '#141C49', tenue: '#4F5D86', rosso: '#C9302C', scelto: '#6D3FD0',
 }
 // Fondo arrotondato: con modifiers() l'ordine è sicuro (prima il margine, poi la misura, poi il fondo)
 function fondo(colore: any, raggio: number, margine: any, misura?: any) {
@@ -217,6 +215,37 @@ function fondo(colore: any, raggio: number, margine: any, misura?: any) {
   if (misura) m.frame(misura)
   return m.background(<RoundedRectangle cornerRadius={raggio} fill={colore} />)
 }
+// f = forte (fondo pieno o testo), c = chiaro (fondo)
+type Tinta = { f: string, c: string }
+const T: Record<string, Tinta> = {
+  arancio: { f: '#B4490A', c: '#FFE4CF' }, turchese: { f: '#0B7285', c: '#CFF0F3' }, viola: { f: '#6D3FD0', c: '#E9E0FF' }, verde: { f: '#1E7B45', c: '#D8F2DF' },
+  rosso: { f: '#C9302C', c: '#FFDEDA' }, blu: { f: '#1F66CC', c: '#DBE8FF' }, rosa: { f: '#B8246A', c: '#FFDCEB' }, giallo: { f: '#8A5A00', c: '#FFEDB8' },
+}
+const COLORE_GIORNO = [T.viola, T.blu, T.turchese, T.verde, T.giallo, T.arancio, T.rosa] // da domenica a sabato
+// Icona e colore si ricavano dalle parole del titolo: vale la prima riga che corrisponde
+const TIPI: [RegExp, string, Tinta][] = [
+  [/\b(chiamat|telefon|call\b|teams|video)/i, '📞', T.blu],
+  [/\b(riunion|incontro|meeting)/i, '👥', T.viola],
+  [/\b(scaric|container|consegn|arriv|ritir)/i, '🚚', T.arancio],
+  [/\b(dentist|medic|visita med|ospedal|dottor|analisi)/i, '🩺', T.rosa],
+  [/\b(capodann|san silvestro|natale|santo stefano|epifania|pasqu|ferragosto)/i, '🎉', T.rosso],
+  [/\b(pesca|alici|pesce|polpo|surimi|cozze|gamber)/i, '🐟', T.turchese],
+  [/\b(luce|gas|energia|sorgenia|bollett)/i, '💡', T.giallo],
+  [/\b(contratt|disdett|listin|offert)/i, '📄', T.arancio],
+  [/\b(ferie|vacanz|viaggio|volo)/i, '🌴', T.verde],
+  [/\b(complean|festa|cena|pranzo)/i, '🎂', T.rosso],
+  [/\b(visita|sopralluog|fiera)/i, '🤝', T.turchese],
+  [/\b(scad|chiusur|pagament|inventari)/i, '📋', T.giallo],
+]
+// nessuna parola conosciuta: puntina, con un colore che dipende dal titolo (resta sempre lo stesso)
+function tipo(e: Ev): { icona: string, t: Tinta } {
+  const x = TIPI.find(([r]) => r.test(e.titolo))
+  if (x) return { icona: x[1], t: x[2] }
+  let n = 0
+  for (const c of e.titolo) n = (n * 31 + c.charCodeAt(0)) % 997
+  return { icona: '📌', t: [T.viola, T.blu, T.verde, T.rosa][n % 4] }
+}
+const GRANDE = Widget.family === 'systemLarge' // nel grande lo spazio è poco: righe e tasti un po' più bassi
 const LARGO: any = { maxWidth: 'infinity', alignment: 'leading' }
 const PIENO: any = { maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'topLeading' }
 
@@ -232,49 +261,50 @@ const orario = (e: Ev) => e.tuttoIlGiorno ? 'tutto il giorno' : `${hhmm(new Date
 
 function OraNuova({ size, sec }: { size: number, sec: number }) {
   return <Link url={APRI_OROLOGIO}>
-    <HStack spacing={2} alignment="lastTextBaseline">
-      {notte ? <Text font={size} fontWeight="bold" monospacedDigit foregroundStyle={N.testo} lineLimit={1}>{PREFISSO}</Text> : null}
-      <Ritaglio size={size} inizio colore={N.testo} peso="bold" />
-      <Ritaglio size={sec} inizio={false} colore={N.azzurro} peso="semibold" />
+    <HStack spacing={3} alignment="lastTextBaseline">
+      {notte ? <Text font={size} fontWeight="bold" monospacedDigit foregroundStyle={N.testo} lineLimit={1} frame={{ height: size * 0.94 }}>{PREFISSO}</Text> : null}
+      <Ritaglio size={size} inizio colore={N.testo} peso="bold" alto={0.94} />
+      <Ritaglio size={sec} inizio={false} colore={N.rosso} peso="bold" />
     </HStack>
   </Link>
 }
 function Cima({ m, vista, forma }: { m: Meteo | null, vista: string, forma: string }) {
-  const medio = forma === 'medio', su = vista === 'meteo', col = su ? N.bianco : N.testo
-  return <HStack alignment={medio ? 'center' : 'top'} spacing={8}>
-    <VStack alignment="leading" spacing={0}>
-      {medio ? null : <Text font={12.5} fontWeight="semibold" foregroundStyle={N.tenue} lineLimit={1}>{`${GIORNI[ora.getDay()]} ${ora.getDate()} ${MESI[ora.getMonth()].toLowerCase()}`}</Text>}
-      <OraNuova size={medio ? 25 : forma === 'intera' ? 44 : 32} sec={medio ? 13 : 16} />
-    </VStack>
-    {medio ? <Text font={12.5} fontWeight="semibold" foregroundStyle={N.tenue} lineLimit={1}>{`${GG[ora.getDay()]} ${giornoMese(ora)}`}</Text> : null}
+  const su = vista === 'meteo', colore = su ? N.testo : T.blu.f // premuto = scuro
+  const conTocco = (x: any) => m ? <Button buttonStyle="plain" intent={CambiaVista({ vista: su ? 'cal' : 'meteo' })}>{x}</Button>
+    : <Link url={`scripting://run_single/${encodeURIComponent(NOME_SCRIPT)}?azione=meteo`}>{x}</Link>
+  if (forma === 'medio') return <HStack spacing={8}>
+    <OraNuova size={40} sec={15} />
     <Spacer minLength={0} />
-    {m ? <Button buttonStyle="plain" intent={CambiaVista({ vista: su ? 'cal' : 'meteo' })}>
-      <HStack spacing={7} modifiers={fondo(su ? N.blu : N.riquadro, 15, medio ? { horizontal: 10, vertical: 3 } : { horizontal: 12, vertical: 6 })}>
-        <Text font={medio ? 16 : 24}>{emojiMeteo(m.icona)}</Text>
-        <VStack alignment="leading" spacing={0}>
-          <Text font={medio ? 15 : 20} fontWeight="bold" foregroundStyle={col} lineLimit={1}>{`${m.temp}°`}</Text>
-          {medio ? null : <Text font={11} foregroundStyle={su ? N.bianco : N.tenue} lineLimit={1}>{`max ${m.max}° min ${m.min}°`}</Text>}
-        </VStack>
-      </HStack>
-    </Button> : <Link url={`scripting://run_single/${encodeURIComponent(NOME_SCRIPT)}?azione=meteo`}>
-      <HStack spacing={6} modifiers={fondo(N.riquadro, 15, medio ? { horizontal: 10, vertical: 5 } : { horizontal: 12, vertical: 9 })}>
-        <Text font={medio ? 14 : 18}>{emojiMeteo('cloud.sun')}</Text>
-        <Text font={12.5} fontWeight="bold" foregroundStyle={N.blu} lineLimit={1}>Attiva meteo</Text>
-      </HStack>
-    </Link>}
+    <Text font={12.5} fontWeight="bold" foregroundStyle={N.rosso} lineLimit={1}>{`${GG[ora.getDay()]} ${giornoMese(ora)}`}</Text>
+    {conTocco(<HStack spacing={5} modifiers={fondo(colore, 13, { horizontal: 11, vertical: 4 })}>
+      <Text font={16}>{emojiMeteo(m ? m.icona : 'cloud.sun')}</Text>
+      <Text font={m ? 16 : 12.5} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1}>{m ? `${m.temp}°` : 'Attiva'}</Text>
+    </HStack>)}
+  </HStack>
+  // riquadro del meteo alto come data e ora insieme
+  return <HStack spacing={7} frame={{ maxWidth: 'infinity', minHeight: 90, maxHeight: 90 }}>
+    <VStack alignment="leading" spacing={3} frame={LARGO}>
+      <Text font={15} fontWeight="bold" foregroundStyle={N.rosso} lineLimit={1} minScaleFactor={0.8}>{`${GIORNI[ora.getDay()]} ${ora.getDate()} ${MESI[ora.getMonth()].toLowerCase()}`}</Text>
+      <OraNuova size={70} sec={23} />
+    </VStack>
+    {conTocco(<VStack spacing={1} modifiers={fondo(colore, 20, 0, { width: 76, height: 90 })}>
+      <Text font={27}>{emojiMeteo(m ? m.icona : 'cloud.sun')}</Text>
+      <Text font={m ? 23 : 14} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1}>{m ? `${m.temp}°` : 'Attiva'}</Text>
+      <Text font={m ? 11.5 : 14} fontWeight={m ? 'medium' : 'bold'} foregroundStyle={N.bianco} lineLimit={1}>{m ? `${m.max}° / ${m.min}°` : 'meteo'}</Text>
+    </VStack>)}
   </HStack>
 }
 // i sette giorni, con un puntino per ogni impegno (al massimo quattro)
 function Giorni({ da0, sel, conta }: { da0: number, sel: number, conta: Record<number, number> }) {
   return <HStack spacing={5}>
     {[0, 1, 2, 3, 4, 5, 6].map(k => {
-      const o = da0 + k, d = inizioGiorno(ora, o), su = o === sel
+      const o = da0 + k, d = inizioGiorno(ora, o), su = o === sel, t = COLORE_GIORNO[d.getDay()]
       return <Button buttonStyle="plain" intent={ScegliGiorno({ offset: o })}>
-        <VStack spacing={1} modifiers={fondo(su ? N.blu : N.riquadro, 12, 0, { maxWidth: 'infinity', minHeight: 46, maxHeight: 46 })}>
-          <Text font={10.5} fontWeight="semibold" foregroundStyle={su ? N.bianco : N.tenue} lineLimit={1}>{GG[d.getDay()]}</Text>
-          <Text font={16} fontWeight="bold" foregroundStyle={su ? N.bianco : N.testo} lineLimit={1}>{String(d.getDate())}</Text>
+        <VStack spacing={1} modifiers={fondo(su ? t.f : t.c, 12, 0, { maxWidth: 'infinity', minHeight: 44, maxHeight: 44 })}>
+          <Text font={10.5} fontWeight="semibold" foregroundStyle={su ? N.bianco : t.f} lineLimit={1}>{GG[d.getDay()]}</Text>
+          <Text font={16} fontWeight="bold" foregroundStyle={su ? N.bianco : t.f} lineLimit={1}>{String(d.getDate())}</Text>
           <HStack spacing={2.5} frame={{ height: 5 }}>
-            {Array.from({ length: Math.min(4, conta[o] || 0) }, () => <Circle fill={su ? N.bianco : N.punto} frame={{ width: 5, height: 5 }} />)}
+            {Array.from({ length: Math.min(4, conta[o] || 0) }, () => <Circle fill={su ? N.bianco : t.f} frame={{ width: 5, height: 5 }} />)}
           </HStack>
         </VStack>
       </Button>
@@ -294,21 +324,21 @@ function Campi({ campi, colore, tenue }: { campi: Campo[], colore: any, tenue: a
 function linkSegui(e: Ev) {
   return `scripting://run_single/${encodeURIComponent(NOME_SCRIPT)}?azione=segui${e.id ? `&id=${encodeURIComponent(e.id)}&inizio=${e.inizio}` : ''}`
 }
-// riquadro blu: il prossimo impegno. Se è oggi il tempo che manca scorre da solo
+// riquadro pieno, nel colore dell'impegno: il prossimo impegno. Se è oggi il tempo che manca scorre da solo
 function EroeImpegno({ e }: { e: Ev }) {
-  const g = scarto(e.inizio), scorre = !e.tuttoIlGiorno && g === 0 && e.inizio > Date.now()
+  const g = scarto(e.inizio), scorre = !e.tuttoIlGiorno && g === 0 && e.inizio > Date.now(), { icona, t } = tipo(e)
   const sopra = scorre ? 'Prossimo impegno, tra' : e.inizio <= Date.now() ? (e.tuttoIlGiorno ? 'Oggi' : 'In corso adesso') : `Prossimo impegno, ${g === 0 ? 'oggi' : g === 1 ? 'domani' : `tra ${g} giorni`}`
-  return <VStack alignment="leading" spacing={2} modifiers={fondo(N.eroe, 18, { top: 10, bottom: 11, leading: 14, trailing: 14 }, LARGO)}>
+  return <VStack alignment="leading" spacing={2} modifiers={fondo(t.f, 18, { top: 9, bottom: 9, leading: 14, trailing: 14 }, LARGO)}>
     <HStack spacing={4}>
       <Text font={12.5} fontWeight="semibold" foregroundStyle={N.bianco} lineLimit={1}>{sopra}</Text>
       {scorre ? <DateLabel date={new Date(e.inizio)} style="relative" font={12.5} fontWeight="semibold" foregroundStyle={N.bianco} lineLimit={1} multilineTextAlignment="leading" /> : null}
       <Spacer minLength={0} />
     </HStack>
-    <Text font={18} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1} minScaleFactor={0.75}>{maiuscola(e.titolo)}</Text>
-    <HStack spacing={12} alignment="bottom" padding={{ top: 3 }}>
+    <Text font={18} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1} minScaleFactor={0.75}>{`${icona} ${maiuscola(e.titolo)}`}</Text>
+    <HStack spacing={12} alignment="bottom" padding={{ top: 1 }}>
       <Campi campi={[['Quando', `${g > 0 ? `${GG[new Date(e.inizio).getDay()]} ${new Date(e.inizio).getDate()}, ` : ''}${orario(e)}`], ['Dove', e.luogo]]} colore={N.bianco} tenue={N.bianco} />
       {e.inizio > Date.now() ? <Link url={linkSegui(e)}>
-        <Text font={13} fontWeight="bold" foregroundStyle={N.blu} lineLimit={1} modifiers={fondo(N.bianco, 16, { horizontal: 14 }, { height: 32 })}>Segui</Text>
+        <Text font={13} fontWeight="bold" foregroundStyle={t.f} lineLimit={1} modifiers={fondo(N.bianco, 16, { horizontal: 14 }, { height: 32 })}>Segui</Text>
       </Link> : null}
     </HStack>
   </VStack>
@@ -317,38 +347,40 @@ function EroeImpegno({ e }: { e: Ev }) {
 function Casella({ e, giorno, bassa }: { e: Ev, giorno: number, bassa: boolean }) {
   const d = new Date(e.inizio), tutto = e.tuttoIlGiorno || scarto(e.inizio) < giorno, altro = scarto(e.inizio) > giorno
   const sotto = bassa ? '' : tutto ? 'il giorno' : altro ? `${GG[d.getDay()].toLowerCase()} ${d.getDate()}` : ''
-  return <VStack spacing={0} modifiers={fondo(N.casella, bassa ? 7 : 10, 0, { width: 48, height: bassa ? 21 : 34 })}>
-    <Text font={bassa ? 12 : 14} fontWeight="bold" foregroundStyle={N.blu} monospacedDigit lineLimit={1}>{tutto ? 'Tutto' : hhmm(d)}</Text>
-    {sotto ? <Text font={10} fontWeight="medium" foregroundStyle={N.blu} lineLimit={1}>{sotto}</Text> : null}
+  return <VStack spacing={0} modifiers={fondo(N.bianco, bassa ? 7 : 10, 0, { width: 48, height: bassa ? (GRANDE ? 19 : 21) : 34 })}>
+    <Text font={bassa ? 12 : 14} fontWeight="bold" foregroundStyle={tipo(e).t.f} monospacedDigit lineLimit={1}>{tutto ? 'Tutto' : hhmm(d)}</Text>
+    {sotto ? <Text font={10} fontWeight="medium" foregroundStyle={tipo(e).t.f} lineLimit={1}>{sotto}</Text> : null}
   </VStack>
 }
-function Pillola({ testo }: { testo: string }) {
-  return <Text font={12.5} fontWeight="bold" foregroundStyle={N.blu} lineLimit={1} modifiers={fondo(N.casella, 15, { horizontal: 13 }, { height: 29 })}>{testo}</Text>
+function Pillola({ testo, t }: { testo: string, t: Tinta }) {
+  return <Text font={12.5} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1} modifiers={fondo(t.f, 15, { horizontal: 13 }, { height: GRANDE ? 25 : 29 })}>{testo}</Text>
 }
 // un impegno: tocco = si apre il dettaglio e gli altri si stringono al solo titolo
 function CartaImpegno({ e, giorno, aperto, stretto }: { e: Ev, giorno: number, aperto: boolean, stretto: boolean }) {
-  const g = scarto(e.inizio)
-  if (aperto) return <VStack alignment="leading" spacing={6} modifiers={fondo(N.riquadro, 15, { top: 7, bottom: 9, leading: 6, trailing: 12 }, LARGO)}>
+  const g = scarto(e.inizio), { icona, t } = tipo(e)
+  if (aperto) return <VStack alignment="leading" spacing={GRANDE ? 4 : 6} modifiers={fondo(t.c, 15, { top: GRANDE ? 5 : 7, bottom: GRANDE ? 6 : 9, leading: 6, trailing: 12 }, LARGO)}>
     <Button buttonStyle="plain" intent={ApriRiquadro({ quale: chi(e) })}>
       <HStack spacing={10} alignment="top" contentShape="rect" frame={LARGO}>
         <Casella e={e} giorno={giorno} bassa={false} />
         <VStack alignment="leading" spacing={3} frame={LARGO}>
-          <Text font={13.5} fontWeight="semibold" foregroundStyle={N.testo} lineLimit={2}>{maiuscola(e.titolo)}</Text>
+          <Text font={13.5} fontWeight="semibold" foregroundStyle={N.testo} lineLimit={GRANDE ? 1 : 2} minScaleFactor={0.85}>{maiuscola(e.titolo)}</Text>
           <Campi campi={[['Quando', `${nomeGiorno(g)}, ${orario(e)}`], ['Dove', e.luogo]]} colore={N.testo} tenue={N.tenue} />
         </VStack>
       </HStack>
     </Button>
     <HStack spacing={7} padding={{ leading: 58 }}>
-      {e.inizio > Date.now() ? <Link url={linkSegui(e)}><Pillola testo="Segui" /></Link> : null}
-      <Link url={apriImpegno(e)}><Pillola testo="Apri scheda" /></Link>
+      {e.inizio > Date.now() ? <Link url={linkSegui(e)}><Pillola t={t} testo="Segui" /></Link> : null}
+      <Link url={apriImpegno(e)}><Pillola t={t} testo="Apri scheda" /></Link>
       <Spacer minLength={0} />
     </HStack>
   </VStack>
-  const h = stretto ? 27 : 45
-  const sotto = [e.tuttoIlGiorno ? (g > giorno ? nomeGiorno(g) : '') : `fino alle ${hhmm(new Date(e.fine))}`, e.luogo].filter(Boolean).join(', ') || nomeGiorno(g)
+  const h = stretto ? (GRANDE ? 23 : 27) : 41
+  const ultimo = new Date(e.fine - 60000), piuGiorni = scarto(ultimo.getTime()) > g
+  const sotto = [e.tuttoIlGiorno ? (piuGiorni ? `fino al ${giornoMese(ultimo)}` : g > giorno ? nomeGiorno(g) : '') : `fino alle ${hhmm(new Date(e.fine))}`, e.luogo].filter(Boolean).join(', ') || nomeGiorno(g)
   return <Button buttonStyle="plain" intent={ApriRiquadro({ quale: chi(e) })}>
-    <HStack spacing={10} modifiers={fondo(N.riquadro, stretto ? 11 : 15, { leading: 6, trailing: 12 }, { maxWidth: 'infinity', minHeight: h, maxHeight: h, alignment: 'leading' })}>
+    <HStack spacing={10} modifiers={fondo(t.c, stretto ? 11 : 15, { leading: 6, trailing: 12 }, { maxWidth: 'infinity', minHeight: h, maxHeight: h, alignment: 'leading' })}>
       <Casella e={e} giorno={giorno} bassa={stretto} />
+      <Text font={stretto ? 14 : 19}>{icona}</Text>
       <VStack alignment="leading" spacing={1} frame={LARGO}>
         <Text font={13.5} fontWeight="semibold" foregroundStyle={N.testo} lineLimit={1}>{maiuscola(e.titolo)}</Text>
         {stretto ? null : <Text font={11.5} foregroundStyle={N.tenue} lineLimit={1}>{sotto}</Text>}
@@ -357,17 +389,17 @@ function CartaImpegno({ e, giorno, aperto, stretto }: { e: Ev, giorno: number, a
   </Button>
 }
 function Vuoto({ testo }: { testo: string }) {
-  return <HStack modifiers={fondo(N.riquadro, 15, { horizontal: 14 }, { maxWidth: 'infinity', minHeight: 45, maxHeight: 45, alignment: 'leading' })}>
+  return <HStack modifiers={fondo(N.riquadro, 15, { horizontal: 14 }, { maxWidth: 'infinity', minHeight: 41, maxHeight: 41, alignment: 'leading' })}>
     <Text font={13.5} fontWeight="semibold" foregroundStyle={N.testo} lineLimit={1}>{testo}</Text><Spacer minLength={0} />
   </HStack>
 }
-// fascia blu con le ore: oggi = adesso e le prossime cinque, un altro giorno = sei ore della giornata
+// fascia con le ore: oggi = adesso e le prossime cinque, un altro giorno = sei ore della giornata
 function OreMeteo({ m, sg, titolo = true }: { m: Meteo, sg: number, titolo?: boolean }) {
   const d = inizioGiorno(ora, sg), tutte = (m.orarie || {})[chiave(d)] || [], g = (m.giorni || []).find(x => x.k === chiave(d))
   const ore: any[] = sg === 0 ? [{ h: 'Ora', t: m.temp, icona: m.icona, p: 0 }, ...(m.prossime || []).slice(0, 5)]
     : [6, 9, 12, 15, 18, 21].map(h => tutte.find(o => o.h === h)).filter(Boolean)
   const pg = (sg === 0 ? (m.prossime || []) : tutte.filter(o => o.h >= 6)).find(o => precipitazione(o.cond) || (o.p || 0) >= 0.5)
-  return <VStack alignment="leading" spacing={titolo ? 7 : 0} modifiers={fondo(N.eroe, 18, { vertical: titolo ? 10 : 8, horizontal: 12 }, LARGO)}>
+  return <VStack alignment="leading" spacing={titolo ? 7 : 0} modifiers={fondo(T.turchese.f, 18, { vertical: titolo ? 10 : 8, horizontal: 12 }, LARGO)}>
     {titolo ? <HStack spacing={6}>
       <Text font={13} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1}>{sg === 0 ? ['Oggi', m.testo.toLowerCase()].filter(Boolean).join(', ') : `${nomeGiorno(sg)}${g ? `, max ${g.max}° min ${g.min}°` : ''}`}</Text>
       <Spacer minLength={0} />
@@ -384,7 +416,7 @@ function OreMeteo({ m, sg, titolo = true }: { m: Meteo, sg: number, titolo?: boo
   </VStack>
 }
 function MeteoNuovo({ m, sg, intera }: { m: Meteo, sg: number, intera: boolean }) {
-  const h = intera ? 42 : 29
+  const h = intera ? 42 : 27
   return <VStack alignment="leading" spacing={9} frame={LARGO}>
     <OreMeteo m={m} sg={sg} />
     <VStack spacing={intera ? 6 : 4}>
@@ -392,10 +424,10 @@ function MeteoNuovo({ m, sg, intera }: { m: Meteo, sg: number, intera: boolean }
         const d = inizioGiorno(ora, o), g = (m.giorni || []).find(x => x.k === chiave(d)), su = o === sg, p = g ? g.p || 0 : 0
         const col = su ? N.bianco : N.testo, ten = su ? N.bianco : N.tenue
         return <Button buttonStyle="plain" intent={ScegliGiornoMeteo({ offset: o })}>
-          <HStack spacing={10} modifiers={fondo(su ? N.blu : N.riquadro, intera ? 15 : 11, { horizontal: 13 }, { maxWidth: 'infinity', minHeight: h, maxHeight: h })}>
+          <HStack spacing={10} modifiers={fondo(su ? N.scelto : COLORE_GIORNO[d.getDay()].c, intera ? 15 : 11, { horizontal: 13 }, { maxWidth: 'infinity', minHeight: h, maxHeight: h })}>
             <Text font={13} fontWeight="semibold" foregroundStyle={col} lineLimit={1} frame={{ width: 66, alignment: 'leading' }}>{o < 2 ? nomeGiorno(o) : `${GG[d.getDay()]} ${d.getDate()}`}</Text>
             <Text font={intera ? 20 : 16}>{g ? emojiMeteo(g.icona) : ' '}</Text>
-            <Text font={12} foregroundStyle={su ? N.bianco : N.azzurro} lineLimit={1}>{g && p >= 0.1 ? `${/snow|sleet/.test(g.icona) ? 'neve' : 'pioggia'} ${Math.round(p * 100)}%` : ''}</Text>
+            <Text font={12} foregroundStyle={su ? N.bianco : T.blu.f} lineLimit={1}>{g && p >= 0.1 ? `${/snow|sleet/.test(g.icona) ? 'neve' : 'pioggia'} ${Math.round(p * 100)}%` : ''}</Text>
             <Spacer minLength={0} />
             <Text font={13.5} fontWeight="bold" foregroundStyle={col} lineLimit={1}>{g ? `${g.max}°` : '–'}</Text>
             <Text font={13} foregroundStyle={ten} lineLimit={1}>{g ? `${g.min}°` : ''}</Text>
@@ -407,7 +439,7 @@ function MeteoNuovo({ m, sg, intera }: { m: Meteo, sg: number, intera: boolean }
 }
 function Freccia({ delta }: { delta: number }) {
   return <Button buttonStyle="plain" intent={CambiaSettimana({ delta })}>
-    <Image systemName={delta < 0 ? 'chevron.left' : 'chevron.right'} font={12} fontWeight="bold" foregroundStyle={N.azzurro} modifiers={fondo(N.riquadro, 14, 0, { width: 38, height: 28 })} />
+    <Image systemName={delta < 0 ? 'chevron.left' : 'chevron.right'} font={12} fontWeight="bold" foregroundStyle={N.testo} modifiers={fondo(N.riquadro, 14, 0, { width: 38, height: 28 })} />
   </Button>
 }
 
@@ -423,8 +455,8 @@ function scegli(l: Ev[], normale: number, strette: number, aperto: string, pag: 
 }
 function TastoAltri({ testo, pagina }: { testo: string, pagina: number }) {
   return <Button buttonStyle="plain" intent={PaginaImpegni({ pagina })}>
-    <HStack modifiers={fondo(N.casella, 11, 0, { maxWidth: 'infinity', minHeight: 27, maxHeight: 27 })}>
-      <Text font={12.5} fontWeight="bold" foregroundStyle={N.blu} lineLimit={1}>{testo}</Text>
+    <HStack modifiers={fondo(N.riquadro, 11, 0, { maxWidth: 'infinity', minHeight: GRANDE ? 23 : 27, maxHeight: GRANDE ? 23 : 27 })}>
+      <Text font={12.5} fontWeight="bold" foregroundStyle={N.testo} lineLimit={1}>{testo}</Text>
     </HStack>
   </Button>
 }
@@ -453,23 +485,23 @@ function GrandeNuovo({ m, vista, sg, vicini, aperto, pag, tutti, da0, sel, inter
   </VStack>
   const conta: Record<number, number> = {}
   for (let o = da0; o < da0 + 7; o++) conta[o] = tutti.filter(e => nelGiorno(e, o)).length
-  // riquadro blu solo su oggi: il primo impegno con un orario di oggi, altrimenti il primo in arrivo
+  // riquadro pieno solo su oggi: il primo impegno con un orario di oggi, altrimenti il primo in arrivo
   const eroe = intera && sel === 0 ? vicini.find(e => !e.tuttoIlGiorno && nelGiorno(e, 0)) || vicini.find(e => e.inizio > Date.now()) || vicini[0] || null : null
   const diverso = (e: Ev) => !eroe || chi(e) !== chi(eroe)
   const per = intera ? (eroe ? 4 : 5) : 3
   const delGiorno = tutti.filter(e => nelGiorno(e, sel) && (sel !== 0 || e.fine > Date.now()) && diverso(e)) // oggi: solo quelli non ancora finiti
   const { vis: mio, stretti: fitti, tasto } = scegli(delGiorno, per, intera ? (eroe ? 6 : 9) : 5, aperto, pag)
   const dopo = inizioGiorno(ora, sel + 1).getTime()
-  const poi = vicini.filter(e => e.inizio >= dopo && diverso(e)).slice(0, Math.max(0, per - delGiorno.length))
+  const poi = vicini.filter(e => e.inizio >= dopo && diverso(e)).slice(0, Math.max(0, per - delGiorno.length - (intera && aperto && vicini.some(e => chi(e) === aperto) ? 1 : 0)))
   const stretti = fitti || poi.some(e => chi(e) === aperto)
-  const titolo = (t: string) => intera ? <Text font={12.5} fontWeight="semibold" foregroundStyle={N.azzurro} lineLimit={1}>{t}</Text> : null
-  const gruppo = (t: string, l: Ev[], altro: any = null) => <VStack alignment="leading" spacing={6} frame={LARGO}>
+  const titolo = (t: string) => intera ? <Text font={12.5} fontWeight="semibold" foregroundStyle={N.testo} lineLimit={1}>{t}</Text> : null
+  const gruppo = (t: string, l: Ev[], altro: any = null) => <VStack alignment="leading" spacing={!intera && stretti ? 4 : 6} frame={LARGO}>
     {titolo(t)}
     {l.map(e => <CartaImpegno e={e} giorno={sel} aperto={chi(e) === aperto} stretto={stretti} />)}
     {altro}
   </VStack>
   const oggiEroe = !!eroe && nelGiorno(eroe, 0)
-  return <VStack alignment="leading" spacing={8} frame={PIENO}>
+  return <VStack alignment="leading" spacing={intera ? 6 : 7} frame={PIENO}>
     {cima}
     <Giorni da0={da0} sel={sel} conta={conta} />
     {eroe ? <EroeImpegno e={eroe} /> : null}
@@ -481,7 +513,7 @@ function GrandeNuovo({ m, vista, sg, vicini, aperto, pag, tutti, da0, sel, inter
       <Text font={12} foregroundStyle={N.tenue} lineLimit={1}>{`${giornoMese(inizioGiorno(ora, da0))} – ${giornoMese(inizioGiorno(ora, da0 + 6))}`}</Text>
       <Spacer minLength={0} />
       <Link url={`scripting://run/${encodeURIComponent(NOME_SCRIPT)}?azione=nuovo&giorno=${sel}`}>
-        <Text font={12.5} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1} modifiers={fondo(N.blu, 14, { horizontal: 13 }, { height: 28 })}>+ Nuovo</Text>
+        <Text font={12.5} fontWeight="bold" foregroundStyle={N.bianco} lineLimit={1} modifiers={fondo(N.rosso, 14, { horizontal: 13 }, { height: 28 })}>+ Nuovo</Text>
       </Link>
     </HStack>
   </VStack>
@@ -771,8 +803,8 @@ async function disegna() {
   const st = leggiStato()
   const p = parseInt(String(Widget.parameter || '').replace(/["'\s]/g, ''), 10)
   const intera = /ExtraLarge/i.test(fam || '') // pagina intera
-  const layout = intera ? 7 : fam === 'systemLarge' ? (p === 4 || p === 5 || p === 6 ? p : 7) // 7 = grafica 2.0 (predefinita)
-    : fam === 'systemMedium' ? (p === 1 || p === 3 ? p : 2) : 0 // 2 = grafica 2.0 (predefinita)
+  const layout = intera ? 7 : fam === 'systemLarge' ? (p === 4 || p === 5 || p === 6 ? p : 7) // 7 = grafica 3.0 (predefinita)
+    : fam === 'systemMedium' ? (p === 1 || p === 3 ? p : 2) : 0 // 2 = grafica 3.0 (predefinita)
 
   // Si aggiorna ogni 15 minuti, all'una (l'iPhone torna a scrivere l'ora), alle 10:00 (l'ora passa da 1 a 2 cifre) e a mezzanotte
   const tra15 = new Date(Date.now() + 15 * 60 * 1000)
