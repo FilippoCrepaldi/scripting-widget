@@ -806,14 +806,14 @@ async function disegna() {
   const layout = intera ? 7 : fam === 'systemLarge' ? (p === 4 || p === 5 || p === 6 ? p : 7) // 7 = grafica 3.0 (predefinita)
     : fam === 'systemMedium' ? (p === 1 || p === 3 ? p : 2) : 0 // 2 = grafica 3.0 (predefinita)
 
-  // Si aggiorna ogni 15 minuti, all'una (l'iPhone torna a scrivere l'ora), alle 10:00 (l'ora passa da 1 a 2 cifre) e a mezzanotte
-  const tra15 = new Date(Date.now() + 15 * 60 * 1000)
-  const una = new Date(mezzanotte); una.setHours(1)
-  const dieciMin = new Date(mezzanotte); dieciMin.setMinutes(10) // alle 00:10 i minuti passano da 1 a 2 cifre
-  const dieci = new Date(mezzanotte); dieci.setHours(10)
-  const domani = inizioGiorno(ora, 1)
+  // iOS concede circa 40-70 aggiornamenti al giorno per widget: se li finiamo, a mezzanotte il widget resta fermo e il timer passa le 24 ore ("34:18").
+  // Quindi: ogni 30 minuti dalle 6:30 alle 20, ogni ora la sera, di notte solo quando cambia il disegno dell'ora:
+  // mezzanotte, 00:10 (i minuti passano a 2 cifre), l'una (l'iPhone torna a scrivere l'ora); poi 6:30 e 10:00 (l'ora passa a 2 cifre)
+  const alle = (h: number, min = 0) => { const d = new Date(mezzanotte); d.setHours(h, min); return d }
+  const mattina = alle(6, 30), sera = alle(20)
+  const giro = ora < mattina ? mattina : new Date(ora.getTime() + (ora < sera ? 30 : 60) * 60000)
+  const prossimaRicarica = [giro, inizioGiorno(ora, 1), alle(0, 10), alle(1), alle(10)].filter(d => d > ora).sort((x, y) => x.getTime() - y.getTime())[0]
   const ricaricaA = (extra: number[]) => ({ policy: 'after', date: new Date(Math.min(prossimaRicarica.getTime(), ...extra.filter(t => t > Date.now() + 60000))) } as any)
-  const prossimaRicarica = [tra15, domani, ...(ora < dieciMin ? [dieciMin] : []), ...(ora < una ? [una] : []), ...(ora < dieci ? [dieci] : [])].sort((x, y) => x.getTime() - y.getTime())[0]
   let ricarica = ricaricaA([])
 
   if (fam === 'accessoryRectangular' || fam === 'accessoryInline') {
