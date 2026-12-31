@@ -550,7 +550,7 @@ function ToccoMeteo({ m, vista, children }: any) {
 function TornaCalendario({ c }: { c: Colori }) {
   return <Button buttonStyle="plain" intent={CambiaVista({ vista: 'cal' })}><TastoTondo icona="calendar" colore={c.tasto} tinta={c.testo} largo={44} alto={30} /></Button>
 }
-// i sette giorni con le frecce della settimana; il puntino segna i giorni con impegni
+// i sette giorni con le frecce della settimana; il puntino segna i giorni con impegni (non quelli lunghi più giorni, che li segnerebbero tutti)
 function Striscetta({ da0, sel, tutti, c }: { da0: number, sel: number, tutti: Ev[], c: Colori }) {
   const freccia = (delta: number) => <Button buttonStyle="plain" intent={CambiaSettimana({ delta })}>
     <Image systemName={delta < 0 ? 'chevron.left' : 'chevron.right'} font={13} fontWeight="semibold" foregroundStyle={c.tenue} contentShape="rect" frame={{ width: 22, height: 44 }} />
@@ -558,7 +558,7 @@ function Striscetta({ da0, sel, tutti, c }: { da0: number, sel: number, tutti: E
   return <HStack spacing={1}>
     {freccia(-1)}
     {[0, 1, 2, 3, 4, 5, 6].map(k => {
-      const o = da0 + k, d = inizioGiorno(ora, o), su = o === sel, pieno = tutti.some(e => nelGiorno(e, o))
+      const o = da0 + k, d = inizioGiorno(ora, o), su = o === sel, pieno = tutti.some(e => nelGiorno(e, o) && !piuGiorni(e))
       return <Button buttonStyle="plain" intent={ScegliGiorno({ offset: o })}>
         <VStack spacing={1} contentShape="rect" modifiers={fondo(su ? ROSSO : 'clear', 12, 0, { maxWidth: 'infinity', minHeight: 45, maxHeight: 45 })}>
           <Text font={11} fontWeight="semibold" foregroundStyle={su ? '#FFFFFF' : c.tenue}>{G1[d.getDay()]}</Text>
@@ -570,19 +570,21 @@ function Striscetta({ da0, sel, tutti, c }: { da0: number, sel: number, tutti: E
     {freccia(1)}
   </HStack>
 }
-// Impegni del giorno scelto (oggi: solo quelli non finiti) e, se avanza posto, i prossimi. Se sono troppi si gira pagina.
-function elenco({ tutti, vicini, sel, pag }: Dati, per: number) {
-  const mio = tutti.filter(e => nelGiorno(e, sel) && (sel !== 0 || e.fine > Date.now()))
-  const dopo = inizioGiorno(ora, sel + 1).getTime(), pagine = Math.max(1, Math.ceil(mio.length / per)), p = Math.min(pag, pagine - 1)
-  const righe = mio.length > per ? mio.slice(p * per, (p + 1) * per) : [...mio, ...vicini.filter(e => e.inizio >= dopo)].slice(0, per)
-  return { quanti: mio.length, righe, altra: pagine > 1 ? { testo: `${p + 1}/${pagine}  ›`, pagina: (p + 1) % pagine } : null }
+// Solo gli impegni del giorno scelto, mai quelli dei giorni dopo: prima quelli con l'orario, poi tutto il giorno,
+// poi quelli lunghi più giorni, in fondo (sbiaditi) quelli già finiti. Se sono troppi si gira pagina.
+const piuGiorni = (e: Ev) => scarto(e.fine - 60000) > scarto(e.inizio) && (e.tuttoIlGiorno || e.fine - e.inizio > 86400000)
+const finito = (e: Ev) => e.fine <= Date.now()
+const posto = (e: Ev, sel: number) => sel === 0 && finito(e) ? 3 : piuGiorni(e) ? 2 : e.tuttoIlGiorno ? 1 : 0
+function elenco({ tutti, sel, pag }: Dati, per: number) {
+  const mio = tutti.filter(e => nelGiorno(e, sel)).sort((a, b) => posto(a, sel) - posto(b, sel) || a.inizio - b.inizio)
+  const pagine = Math.max(1, Math.ceil(mio.length / per)), p = Math.min(pag, pagine - 1)
+  return { quanti: mio.length, righe: mio.slice(p * per, (p + 1) * per), altra: pagine > 1 ? { testo: `${p + 1}/${pagine}  ›`, pagina: (p + 1) % pagine } : null }
 }
-// il giorno si scrive solo quando non è quello scelto
 function quandoNel(e: Ev, sel: number) {
-  if (!nelGiorno(e, sel)) return e.tuttoIlGiorno ? quando(e).replace(/ ?tutto il giorno$/i, '') : quando(e) // in un altro giorno basta il giorno
+  const ultimo = new Date(e.fine - 60000)
+  if (piuGiorni(e)) return scarto(ultimo.getTime()) === sel ? 'ultimo giorno' : `fino al ${giornoMese(ultimo)}`
   if (e.tuttoIlGiorno) return 'Tutto il giorno'
-  if (scarto(e.inizio) === sel) return hhmm(new Date(e.inizio))
-  return scarto(e.fine) === sel ? `fino alle ${hhmm(new Date(e.fine))}` : 'Tutto il giorno' // iniziato in un giorno precedente
+  return scarto(e.inizio) === sel ? hhmm(new Date(e.inizio)) : `fino alle ${hhmm(new Date(e.fine))}` // iniziato la sera prima
 }
 // a pagina intera: quante righe ci stanno sotto la parte fissa
 function righeIntera(fisso: number, riga: number, riserva: number) {
@@ -599,12 +601,13 @@ function AltraPagina({ altra, c }: { altra: { testo: string, pagina: number } | 
   </Button>
 }
 function RigaSemplice({ e, sel, c, alta, campana }: { e: Ev, sel: number, c: Colori, alta: number, campana: boolean }) {
+  const via = sel === 0 && finito(e)
   return <HStack spacing={8} frame={{ maxWidth: 'infinity', minHeight: alta, maxHeight: alta }}>
     <Link url={apriImpegno(e)}>
       <HStack spacing={9} contentShape="rect" frame={RIGA}>
         <Circle fill={e.colore} frame={{ width: 9, height: 9 }} />
-        <Text font={14} fontWeight="semibold" foregroundStyle={c.testo} lineLimit={1} frame={RIGA}>{maiuscola(e.titolo)}</Text>
-        <Text font={13} fontWeight="semibold" foregroundStyle={c.tenue} monospacedDigit lineLimit={1}>{quandoNel(e, sel)}</Text>
+        <Text font={14} fontWeight={via ? 'regular' : 'semibold'} foregroundStyle={via ? c.tenue : c.testo} lineLimit={1} frame={RIGA}>{maiuscola(e.titolo)}</Text>
+        <Text font={13} fontWeight="semibold" foregroundStyle={c.tenue} monospacedDigit lineLimit={1}>{via && !e.tuttoIlGiorno ? `${quandoNel(e, sel)} finito` : quandoNel(e, sel)}</Text>
       </HStack>
     </Link>
     {campana && !e.tuttoIlGiorno && e.inizio > Date.now() ? <Link url={linkSegui(e)}><TastoTondo icona="bell" colore={c.tasto} tinta={c.testo} largo={28} alto={28} corpo={12} /></Link> : null}
@@ -694,7 +697,7 @@ function Foglio(p: Dati) {
       <Striscetta da0={da0} sel={sel} tutti={tutti} c={c} />
       <VStack spacing={0} padding={{ horizontal: 4 }} frame={RIGA}>
         <HStack spacing={8} frame={{ height: 32 }}>
-          <Text font={14} fontWeight="bold" foregroundStyle={c.testo} lineLimit={1}>{`${nomeGiorno(sel)} · ${sel === 0 && !quanti && tutti.some(e => nelGiorno(e, 0)) ? 'finito' : conteggio(quanti)}`}</Text>
+          <Text font={14} fontWeight="bold" foregroundStyle={c.testo} lineLimit={1}>{`${nomeGiorno(sel)} · ${conteggio(quanti)}`}</Text>
           <Spacer minLength={0} />
           <AltraPagina altra={altra} c={c} />
           <Link url={linkNuovo(sel)}><TastoTondo icona="plus" colore={ROSSO} tinta="#FFFFFF" largo={48} alto={28} /></Link>
@@ -703,7 +706,7 @@ function Foglio(p: Dati) {
           <Rectangle fill="#D5D5DA" frame={{ maxWidth: 'infinity', minHeight: 1, maxHeight: 1 }} />
           <RigaSemplice e={e} sel={sel} c={c} alta={bassa ? 30 : 34} campana />
         </VStack>)}
-        {righe.length ? null : <Text font={13} foregroundStyle={c.tenue} frame={RIGA}>Nessun impegno in vista</Text>}
+        {righe.length ? null : <Text font={13} foregroundStyle={c.tenue} frame={RIGA}>Nessun impegno in questo giorno</Text>}
       </VStack>
     </VStack>}
     <Spacer minLength={0} />
@@ -736,10 +739,9 @@ function AnelloOre({ lato, tutti, sel, intera }: { lato: number, tutti: Ev[], se
   </ZStack>
 }
 function Anello(p: Dati) {
-  const { m, vista, sg, tutti, vicini, da0, sel, intera, bassa } = p, c = ANELLO, lato = intera ? 224 : bassa ? 160 : 186
+  const { m, vista, sg, tutti, da0, sel, intera, bassa } = p, c = ANELLO, lato = intera ? 224 : bassa ? 160 : 186
   const { quanti, righe, altra } = elenco(p, intera ? righeIntera(330, 32, 6) : bassa && p.alta >= 362 ? 3 : 2)
-  const prossimo = vicini.find(e => e.inizio > Date.now() && e.inizio >= inizioGiorno(ora, sel).getTime()) || null
-  const prima = righe[0], corre = sel === 0 && !!prima && !prima.tuttoIlGiorno && prima.inizio > Date.now() && scarto(prima.inizio) === 0
+  const prossimo = tutti.find(e => !e.tuttoIlGiorno && e.inizio > Date.now() && nelGiorno(e, sel)) || null // 🔔 = prossimo impegno con orario del giorno scelto
   const meteoSu = vista === 'meteo' && !!m, verde = '#8BE8A4'
   return <VStack alignment="leading" spacing={bassa ? 6 : 8} frame={PIENO}>
     <HStack spacing={6} frame={{ maxWidth: 'infinity', minHeight: lato, maxHeight: lato }}>
@@ -772,8 +774,7 @@ function Anello(p: Dati) {
       <Striscetta da0={da0} sel={sel} tutti={tutti} c={c} />
       <VStack alignment="leading" spacing={0} padding={{ horizontal: 4 }} frame={RIGA}>
         <HStack spacing={4} frame={{ height: 26 }}>
-          <Text font={13} fontWeight="bold" foregroundStyle={verde} lineLimit={1}>{corre ? 'Prossimo, tra' : quanti ? `${nomeGiorno(sel)} · ${conteggio(quanti)}` : prima ? `${nomeGiorno(sel)} niente${sel === 0 && tutti.some(e => nelGiorno(e, 0)) ? ' altro' : ''}, poi` : 'Nessun impegno in vista'}</Text>
-          {corre ? <DateLabel date={new Date(prima.inizio)} style="relative" font={13} fontWeight="bold" foregroundStyle={verde} lineLimit={1} multilineTextAlignment="leading" /> : null}
+          <Text font={13} fontWeight="bold" foregroundStyle={verde} lineLimit={1}>{`${nomeGiorno(sel)} · ${conteggio(quanti)}`}</Text>
           <Spacer minLength={0} />
           <AltraPagina altra={altra} c={c} />
         </HStack>

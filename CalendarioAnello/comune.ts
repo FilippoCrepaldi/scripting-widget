@@ -23,16 +23,18 @@ export function hhmm(d: Date) { return `${String(d.getHours()).padStart(2, '0')}
 export type Stato = { data: string, giorno: number, evento: number, sel: number, sett?: number, vista?: string, giornoMeteo?: number, aperto?: string, pag?: number } // sett = settimana mostrata (0 = da oggi), vista = 'cal' o 'meteo', aperto = impegno aperto nel widget (id|inizio), pag = pagina degli impegni quando sono tanti
 // Lo stato sta nello spazio condiviso di Scripting e come testo: così il pulsante del widget (che gira a parte)
 // e il widget leggono sicuramente lo stesso valore.
+const TORNA_A_OGGI = true // Anello e Foglio: 10 minuti dopo l'ultimo tocco, al primo aggiornamento, si torna a oggi
 const CHIAVE_STATO = 'calendario-anello-stato'
 export function leggiStato(): Stato {
   const oggi = chiave(new Date())
   let s: Stato | null = null
   try { const r = Storage.get<string>(CHIAVE_STATO, { shared: true } as any); s = r ? JSON.parse(r) : null } catch (e) { }
   if (!s || s.data !== oggi) return { data: oggi, giorno: 0, evento: 0, sel: 0 } // ogni giorno si riparte da oggi
+  if (TORNA_A_OGGI && Date.now() - ((s as any).tocco || 0) > 600000) return { data: oggi, giorno: 0, evento: 0, sel: 0 }
   return s
 }
 export function salvaStato(s: Stato) {
-  try { Storage.set(CHIAVE_STATO, JSON.stringify({ ...s, data: chiave(new Date()) }), { shared: true } as any) } catch (e) { }
+  try { Storage.set(CHIAVE_STATO, JSON.stringify({ ...s, data: chiave(new Date()), tocco: Date.now() }), { shared: true } as any) } catch (e) { }
 }
 // Quanti impegni mostra il widget: così le frecce si fermano all'ultimo
 export function salvaQuanti(n: number) { try { Storage.set('calendario-anello-quanti', String(n), { shared: true } as any) } catch (e) { } }
