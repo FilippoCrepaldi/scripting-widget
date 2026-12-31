@@ -527,7 +527,7 @@ const ANELLO: Colori = { sfondo: '#111917', carta: '#1E2A26', testo: '#FFFFFF', 
 const ROSSO = '#D9342B', BLU = '#0B5CB8'
 const RIGA: any = { maxWidth: 'infinity', alignment: 'leading' }
 
-type Dati = { m: Meteo | null, vista: string, sg: number, vicini: Ev[], tutti: Ev[], da0: number, sel: number, pag: number, intera: boolean, bassa: boolean } // bassa = iPhone con il widget grande più piccolo
+type Dati = { m: Meteo | null, vista: string, sg: number, vicini: Ev[], tutti: Ev[], da0: number, sel: number, pag: number, intera: boolean, bassa: boolean, alta: number } // bassa = iPhone con il widget grande più piccolo
 
 function Orario({ size, sec, c, sotto = false }: { size: number, sec: number, c: Colori, sotto?: boolean }) {
   const ore = <HStack spacing={0}>
@@ -580,7 +580,7 @@ function elenco({ tutti, vicini, sel, pag }: Dati, per: number) {
 }
 // il giorno si scrive solo quando non è quello scelto
 function quandoNel(e: Ev, sel: number) {
-  if (!nelGiorno(e, sel)) return quando(e)
+  if (!nelGiorno(e, sel)) return e.tuttoIlGiorno ? quando(e).replace(/ ?tutto il giorno$/i, '') : quando(e) // in un altro giorno basta il giorno
   if (e.tuttoIlGiorno) return 'Tutto il giorno'
   if (scarto(e.inizio) === sel) return hhmm(new Date(e.inizio))
   return scarto(e.fine) === sel ? `fino alle ${hhmm(new Date(e.fine))}` : 'Tutto il giorno' // iniziato in un giorno precedente
@@ -608,7 +608,7 @@ function RigaSemplice({ e, sel, c, alta, campana }: { e: Ev, sel: number, c: Col
         <Text font={13} fontWeight="semibold" foregroundStyle={c.tenue} monospacedDigit lineLimit={1}>{quandoNel(e, sel)}</Text>
       </HStack>
     </Link>
-    {campana && e.inizio > Date.now() ? <Link url={linkSegui(e)}><TastoTondo icona="bell" colore={c.tasto} tinta={c.testo} largo={28} alto={28} corpo={12} /></Link> : null}
+    {campana && !e.tuttoIlGiorno && e.inizio > Date.now() ? <Link url={linkSegui(e)}><TastoTondo icona="bell" colore={c.tasto} tinta={c.testo} largo={28} alto={28} corpo={12} /></Link> : null}
   </HStack>
 }
 // previsioni: sei ore e sei giorni da toccare
@@ -648,12 +648,12 @@ function avvisoPioggia(m: Meteo, sg: number) {
 
 function Foglio(p: Dati) {
   const { m, vista, sg, tutti, da0, sel, intera, bassa } = p, c = FOGLIO, d = inizioGiorno(ora, sel), H = bassa ? 118 : 136, LF = bassa ? 116 : 128
-  const { quanti, righe, altra } = elenco(p, intera ? righeIntera(250, 35, 8) : 3)
+  const { quanti, righe, altra } = elenco(p, intera ? righeIntera(250, 35, 8) : bassa && p.alta >= 362 ? 4 : 3) // sugli iPhone Pro (364 punti) c'è posto per una riga in più
   return <VStack alignment="leading" spacing={bassa ? 6 : 8} frame={PIENO}>
     <HStack spacing={12} frame={{ maxWidth: 'infinity', minHeight: H, maxHeight: H }}>
       {/* il foglietto: mostra il giorno scelto */}
-      <ZStack frame={{ width: LF, height: H }}>
-        <RoundedRectangle fill={ROSSO} cornerRadius={18} frame={{ width: LF, height: H }} />
+      <ZStack alignment="top" frame={{ width: LF, height: H }}>
+        <RoundedRectangle fill={ROSSO} cornerRadius={18} frame={{ width: LF, height: 60 }} />
         <VStack spacing={0} frame={{ width: LF, height: H }}>
           <Text font={13} fontWeight="bold" foregroundStyle="#FFFFFF" lineLimit={1} frame={{ width: LF, height: 28 }}>{GIORNI[d.getDay()].toUpperCase()}</Text>
           <ZStack alignment="top" frame={{ width: LF, height: H - 28 }}>
@@ -738,7 +738,7 @@ function AnelloOre({ lato, tutti, sel, intera }: { lato: number, tutti: Ev[], se
 }
 function Anello(p: Dati) {
   const { m, vista, sg, tutti, vicini, da0, sel, intera, bassa } = p, c = ANELLO, lato = intera ? 224 : bassa ? 160 : 186
-  const { quanti, righe, altra } = elenco(p, intera ? righeIntera(330, 32, 6) : 2)
+  const { quanti, righe, altra } = elenco(p, intera ? righeIntera(330, 32, 6) : bassa && p.alta >= 362 ? 3 : 2)
   const prossimo = vicini.find(e => e.inizio > Date.now() && e.inizio >= inizioGiorno(ora, sel).getTime()) || null
   const prima = righe[0], corre = sel === 0 && !!prima && !prima.tuttoIlGiorno && prima.inizio > Date.now() && scarto(prima.inizio) === 0
   const meteoSu = vista === 'meteo' && !!m, verde = '#8BE8A4'
@@ -1118,7 +1118,7 @@ async function disegna() {
     const sel = st.sel >= da0 && st.sel < da0 + 7 ? st.sel : da0
     const tutti = await eventiTra(inizioGiorno(ora, da0), inizioGiorno(ora, da0 + 7)) || []
     if (scelto) {
-      const dati: Dati = { m, vista: st.vista || 'cal', sg: Math.max(0, Math.min(5, st.giornoMeteo || 0)), vicini, tutti, da0, sel, pag: st.pag || 0, intera, bassa: !intera && h < 374 }
+      const dati: Dati = { m, vista: st.vista || 'cal', sg: Math.max(0, Math.min(5, st.giornoMeteo || 0)), vicini, tutti, da0, sel, pag: st.pag || 0, intera, bassa: !intera && h < 374, alta: h }
       corpo = scelto === 'foglio' ? <Foglio {...dati} /> : <Anello {...dati} />
     } else corpo = <GrandeNuovo m={m} vista={st.vista || 'cal'} sg={st.giornoMeteo || 0} vicini={vicini} aperto={st.aperto || ''} pag={st.pag || 0} tutti={tutti} da0={da0} sel={sel} intera={intera} />
   } else {
@@ -1133,11 +1133,15 @@ async function disegna() {
   }
 
   const nuova = layout === 2 || layout === 7
+  // Un colore pieno in modalità scura viene sostituito con lo sfondo scuro di sistema: serve una sfumatura, e per sicurezza lo sfondo è disegnato anche dentro
+  const base = layout === 7 && scelto ? (scelto === 'foglio' ? FOGLIO : ANELLO).sfondo : ''
+  const tinta = base ? sfuma([base, base, scelto === 'foglio' ? '#E6E6EB' : '#0C1311'], 'topTrailing', 'bottomLeading') : null
   Widget.present(
-    <VStack widgetBackground={layout === 7 && scelto ? (scelto === 'foglio' ? FOGLIO : ANELLO).sfondo : nuova ? N.sfondo : { light: '#FFFFFF', dark: '#1C1C1E' }} widgetURL={layout === 6 ? APRI_OROLOGIO : 'calshow://'} frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
-      <VStack padding={nuova ? 14 : 16} frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
-        {corpo}
-      </VStack>
+    <VStack widgetBackground={tinta ? tinta : nuova ? N.sfondo : { light: '#FFFFFF', dark: '#1C1C1E' }} widgetURL={layout === 6 ? APRI_OROLOGIO : 'calshow://'} frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
+      {tinta ? <VStack modifiers={fondo(tinta, 0, 14, { maxWidth: 'infinity', maxHeight: 'infinity' })}>{corpo}</VStack>
+        : <VStack padding={nuova ? 14 : 16} frame={{ maxWidth: 'infinity', maxHeight: 'infinity' }}>
+          {corpo}
+        </VStack>}
     </VStack>,
     ricarica
   )
