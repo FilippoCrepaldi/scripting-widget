@@ -529,14 +529,13 @@ const RIGA: any = { maxWidth: 'infinity', alignment: 'leading' }
 
 type Dati = { m: Meteo | null, vista: string, sg: number, vicini: Ev[], tutti: Ev[], da0: number, sel: number, pag: number, intera: boolean, bassa: boolean, alta: number } // bassa = iPhone con il widget grande più piccolo
 
-function Orario({ size, sec, c, sotto = false }: { size: number, sec: number, c: Colori, sotto?: boolean }) {
-  const ore = <HStack spacing={0}>
-    {notte ? <Text font={size} fontWeight="bold" monospacedDigit foregroundStyle={c.testo} lineLimit={1}>{PREFISSO}</Text> : null}
-    <Ritaglio size={size} inizio colore={c.testo} peso="bold" alto={1.1} />
-  </HStack>
-  const secondi = <Ritaglio size={sec} inizio={false} colore={c.rosso} peso="semibold" />
+// solo ore e minuti: i secondi non si mostrano (scelta di Filippo)
+function Orario({ size, c }: { size: number, c: Colori }) {
   return <Link url={APRI_OROLOGIO}>
-    {sotto ? <VStack spacing={0}>{ore}{secondi}</VStack> : <HStack spacing={3} alignment="lastTextBaseline">{ore}{secondi}</HStack>}
+    <HStack spacing={0}>
+      {notte ? <Text font={size} fontWeight="bold" monospacedDigit foregroundStyle={c.testo} lineLimit={1}>{PREFISSO}</Text> : null}
+      <Ritaglio size={size} inizio colore={c.testo} peso="bold" alto={1.1} />
+    </HStack>
   </Link>
 }
 function TastoTondo({ icona, colore, tinta, largo = 34, alto = 34, corpo = 14 }: { icona: string, colore: string, tinta: string, largo?: number, alto?: number, corpo?: number }) {
@@ -667,7 +666,7 @@ function Foglio(p: Dati) {
         </VStack>
       </ZStack>
       <VStack alignment="leading" spacing={0} frame={{ maxWidth: 'infinity', minHeight: H, maxHeight: H, alignment: 'leading' }}>
-        <Orario size={bassa ? 46 : 52} sec={17} c={c} />
+        <Orario size={bassa ? 55 : 61} c={c} />
         <Spacer minLength={0} />
         <ToccoMeteo m={m} vista={vista}>
           <HStack spacing={7} modifiers={fondo('#D3E6FB', 16, { horizontal: 12 }, { maxWidth: 'infinity', minHeight: bassa ? 56 : 66, maxHeight: bassa ? 56 : 66 })}>
@@ -733,7 +732,7 @@ function AnelloOre({ lato, tutti, sel, intera }: { lato: number, tutti: Ev[], se
     {impegni.map(e => { const da = Math.min(23.4, h(e.inizio)); return <Arco da={da} a={Math.max(da + 0.6, h(e.fine))} colore={e.colore} lato={L} spesso={sp} /> })}
     {sel === 0 ? <Arco da={Math.max(0, adesso - 0.08)} a={Math.max(0, adesso - 0.08) + 0.16} colore="#FFFFFF" lato={L} spesso={sp + 6} /> : null}
     {cifra('0', 'top')}{cifra('6', 'trailing')}{cifra('12', 'bottom')}{cifra('18', 'leading')}
-    <Orario size={intera ? 42 : lato < 170 ? 26 : 32} sec={intera ? 18 : 15} c={c} sotto />
+    <Orario size={intera ? 44 : lato < 170 ? 28 : 34} c={c} />
   </ZStack>
 }
 function Anello(p: Dati) {
